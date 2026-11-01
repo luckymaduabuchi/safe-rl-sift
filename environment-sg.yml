@@ -1,0 +1,14 @@
+# Separate env for the Safety-Gymnasium validation (E7): safety-gymnasium pins gymnasium 0.28.1,
+# which conflicts with the main `safenav` env (gymnasium 1.1.1).
+name: safenav-sg
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - safety-gymnasium==1.0.0
+      - torch==2.5.1
+      - pandas
+      - scipy
+      - matplotlib

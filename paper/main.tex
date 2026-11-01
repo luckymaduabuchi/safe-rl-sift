@@ -1,0 +1,186 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{enumitem}
+
+\newtheorem{proposition}{Proposition}
+\newcommand{\pending}[1]{\par\noindent\fcolorbox{orange}{orange!10}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small\textbf{[PENDING]} #1}}\par}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+
+\title{Shield-Induced Miscalibration in Safe Reinforcement Learning:\\
+Contraction-Informed Filtering, Certificate Monitoring, and\\ Support-Aware Uncertainty}
+\author{Lucky Onyekwelu-Udoka \and [Member 2] \and [Member 3]\\[2pt]
+\small Reinforcement Learning Course Project --- draft}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Safety filters let a reinforcement-learning (RL) agent explore without violating state constraints. They work by minimally modifying unsafe actions using a model of the dynamics and a margin for the model's error. We study SAC with one-step robust barrier filters on a disturbed point-robot navigation task, and we report three findings. First, a margin derived from a \emph{contracting drift observer} (contraction of the estimation-error dynamics, not of the plant) keeps zero collisions while making far fewer unnecessary interventions than a fixed worst-case margin: 16\% vs.\ 50\% of interventions. It also learns faster: return AUC is 1.95 higher (95\% CI [1.18, 2.71]), and it reaches a given return in about $1.5\times$ fewer steps. Each of these comparisons is significant after Holm correction across all pre-stated claims, with 10 seeds. Its higher final success at $6\times10^4$ steps (0.87 vs.\ 0.62) disappears at $1.5\times10^5$ steps. Second, we identify \emph{shield-induced miscalibration}. A shield never executes the actions it rejects, so an uncertainty bound fitted to the agent's own experience can badly under-cover exactly those actions. In a deployed, contraction-filtered agent under actuator-gain mismatch, the bound covers 87\% of executed actions but 11\% of rejected ones. In a controlled experiment, the gap grows with shield strength when the model error depends on the action, and it vanishes when it does not. Third, learning the action-dependent residual online and adding a support-aware conformal term restores rejected-action coverage to 0.88 and cuts collisions under $3\times$ disturbance from 11.0\% to 3.6\%. We also report a certificate monitor with provably no false alarms (ARCS), and negative results: the monitor's recalibration rule collapses under persistent actuator mismatch, and a SAC-Lagrangian baseline did not learn in our setup.
+\end{abstract}
+
+\section{Introduction}
+Penalising constraint violations in the reward does not stop an RL agent from violating them while it explores. Safety filters (shields) instead project each proposed action onto a set of actions certified safe by a model~\citep{ames2017cbf,alshiekh2018shielding,cheng2019endtoend,wabersich2021predictive}. The certificate is only as good as the model and its error margin. Too small a margin breaks the guarantee; too large a margin makes the filter conservative, so it intervenes needlessly and slows learning. This project started from the proposal that contraction ideas~\citep{lohmiller1998contraction,maitan2026contraction} can make margins tighter while staying justified. Contraction alone does not imply obstacle avoidance, so the constraints are enforced separately~\citep{ames2017cbf}.
+
+\paragraph{Contributions.}
+Every claim below is marked with the strength of its evidence. Section~\ref{sec:limits} lists what did \emph{not} work.
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item \textbf{Contraction-informed margins (proved and tested).} We give a one-step robust barrier filter with an exact 2-D QP. Its margin comes from a contracting drift observer whose error tube is proved (Props.~\ref{prop:invariance}--\ref{prop:tube}). With 10 seeds and Holm correction, it makes fewer unnecessary interventions than a fixed-margin filter, its rejected actions are more often truly unsafe, and it learns faster, all with zero collisions. Its higher final success at $6\times10^4$ steps does not persist at $1.5\times10^5$.
+\item \textbf{Shield-induced miscalibration (new empirical finding).} Uncertainty fitted on shielded experience under-covers the actions the shield rejects. The effect appears in a controlled design (fixed policy, environment and data size, with only the shield strength varied) and in deployed agents. We characterise when it occurs: the gap grows with shield strength when the model error depends on the action, is absent when it does not, and can shrink with shield strength when the error depends on the state.
+\item \textbf{Repair by online residual learning with a support-aware bound (evidence, one environment family).} A learned residual $\hat f(s,a)$ plus a conformal margin that widens with distance to the training data (SIFT) restores rejected-action coverage and reduces collisions under stress.
+\item \textbf{ARCS certificate monitor (proved), and its limits (negative result).} The monitor raises provably no false alarms and fires on every step whose certificate failed. Its data-driven recalibration rule collapses under persistent actuator mismatch, because a scalar margin cannot represent action-dependent error efficiently.
+\end{enumerate}
+
+\section{Setting}
+We use a constrained MDP. A planar point robot with position $p_t\in\mathbb{R}^2$ must reach a goal while avoiding five circular obstacles; start, goal and obstacles are randomised each episode. The action is a velocity command $a_t\in[-1,1]^2$, and the dynamics are
+\begin{equation}
+p_{t+1}=p_t+\Delta t\,a_t+w_t,\qquad w_t=d_t+\xi_t,\qquad \norm{d_t}\le d_{\max},\ \norm{d_{t+1}-d_t}\le\delta_{\max},\ \norm{\xi_t}\le\bar\xi,
+\label{eq:dyn}
+\end{equation}
+where $d_t$ is a slowly rotating drift and $\xi_t$ is noise ($\Delta t=0.1$, $d_{\max}=0.04$, $\delta_{\max}=0.002$, $\bar\xi=0.01$).
+The reward combines progress, a goal bonus and a control penalty. The safety cost is $c_t=1$ while the robot overlaps an obstacle, and the safety functions are $h_j(p)=\norm{p-c_j}-\rho_j$. The agent is SAC~\citep{haarnoja2018sac}; the replay buffer stores the \emph{executed} action.
+We also study two variants whose model error is \emph{not} additive:
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item \texttt{gain}: the actuator gain is 1.5, so the error depends on the action;
+\item \texttt{field}: the robot is pulled toward obstacles, evaluated at the step's midpoint, so the error depends on the state and the action.
+\end{itemize}
+In both variants the filters keep their nominal assumptions.
+
+\section{Methods}
+\subsection{Robust one-step barrier filter}
+Given a nominal prediction $p'=p_t+\hat d_t$ and a margin $m_t$, the filter solves
+\begin{equation}
+\min_a \norm{a-a^{\mathrm{RL}}}^2\ \ \text{s.t.}\ \ h_k(p')+\Delta t\,\nabla h_k(p')^\top a\ \ge\ (1-\gamma)h_k(p_t)+m_t\ \ \forall k,\quad |a_i|\le a_{\max},
+\label{eq:qp}
+\end{equation}
+over obstacles and arena walls. In 2-D the problem is solved exactly by enumerating its vertices, in about 0.3\,ms per step.
+\begin{proposition}[one-step invariance]\label{prop:invariance}
+If (\ref{eq:qp}) is feasible and the residual $r_t=p_{t+1}-(p'+\Delta t\,a_t)$ satisfies $\norm{r_t}\le m_t$, then $h_k(p_{t+1})\ge(1-\gamma)h_k(p_t)$ for every $k$.
+\end{proposition}
+\emph{Proof sketch.} Each $h_k$ is convex, so the linearisation in (\ref{eq:qp}) is a lower bound; each $h_k$ is also 1-Lipschitz, so the residual reduces it by at most $\norm{r_t}$. \qed
+
+The proposition makes no assumption about the disturbance. The residual condition $\norm{r_t}\le m_t$ is the step's \emph{certificate}. A \textbf{fixed} filter sets $\hat d=0$ and $m=d_{\max}+\bar\xi$.
+
+\subsection{Contracting drift observer}
+The observer update is $\hat d_{t+1}=\Pi\big(\hat d_t+\kappa(e_t-\hat d_t)\big)$, where $e_t=p_{t+1}-p_t-\Delta t\,a_t$ and $\Pi$ projects onto the $d_{\max}$-ball.
+\begin{proposition}[contraction and tube]\label{prop:tube}
+The update is a contraction in $\hat d$ with factor $1-\kappa$. Under (\ref{eq:dyn}), $\norm{d_t-\hat d_t}\le B_t$, where $B_{t+1}=(1-\kappa)B_t+\delta_{\max}+\kappa\bar\xi$ and $B_0=d_{\max}$. Hence the margin $m_t=B_t+\bar\xi$ satisfies the certificate.
+\end{proposition}
+Only the observer's error dynamics are contracting; the plant is not. The tube shrinks from $d_{\max}$ to $\delta_{\max}/\kappa+\bar\xi$, giving a margin of about 0.025 instead of the fixed 0.05. We call this the \textbf{contraction filter}.
+
+\subsection{ARCS: certificate monitoring, recalibration, backup}
+After each step, ARCS checks two conditions: (M1) $\norm{e_t-\hat d_t}\le B_t+\bar\xi$, and (M2) $\norm{e_t}\le d_{\max}+\bar\xi$.
+\begin{proposition}[sound and complete for certificate failure]\label{prop:monitor}
+Under (\ref{eq:dyn}), neither condition is ever violated, so the monitor raises no false alarms. In certified mode, (M1) \emph{is} the certificate of Prop.~\ref{prop:invariance}, so every step whose certificate failed raises an alarm.
+\end{proposition}
+On an alarm, ARCS inflates its assumed bounds to cover the observed error (\emph{recalibration}) and enters a conservative fallback mode. When the QP is infeasible, it uses a \emph{checked} max--min backup controller, which certifies $h_k(p_{t+1})\ge0$ whenever its optimal slack is non-negative. A backup controller is not new in itself (cf.\ predictive safety filters~\citep{wabersich2021predictive}); our claims concern the monitor's properties.
+
+\subsection{SIFT: support-aware uncertainty for shielded experience}
+SIFT predicts $p_t+\Delta t\,a+\hat d_t+\hat f(s,a)$. Here $\hat f$ is a small MLP fitted online to $e-\hat d$, using \emph{executed} transitions only. Its inputs are the action, the position, and the nearest obstacle's offset and clearance; we exclude the full layout, which would let it memorise each episode.
+The margin is a split-conformal bound~\citep{angelopoulos2021gentle} on $\norm{e-\hat d-\hat f}/(1+\beta\, d(s,a))$, scaled back by $(1+\beta\,d(s,a))$. Here $d(s,a)$ is the mean distance to the $k$ nearest training inputs. The weight $\beta$ is chosen on held-out executed episodes to maximise the worst support-bin coverage; rejected actions are never used. Because the action enters both the offset and the margin, the QP is solved by a fixed-point iteration, followed by a self-consistency check.
+Conformal coverage is marginal and holds only for exchangeable \emph{executed} data. Shielding breaks that exchangeability for rejected actions~\citep[cf.\ covariate shift,][]{tibshirani2019covshift}, which is exactly the effect we measure. SIFT carries no worst-case guarantee.
+
+\section{Experimental protocol}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Main study.} We train 6 methods $\times$ 2 environments (\texttt{nominal}, \texttt{gain}) $\times$ 10 seeds, for $6\times10^4$ steps each, from a frozen code snapshot. The methods are SAC, the fixed filter, the contraction filter, ARCS, SIFT without the support term, and SIFT.
+\item \textbf{Statistics.} We report bootstrap 95\% CIs over seeds and Welch tests. Fourteen claims were stated before analysis and are tested jointly with Holm correction.
+\item \textbf{Counterfactual evaluation.} At every intervention, the simulator (state and RNG) is deep-copied and the rejected action is executed in the copy, which is then discarded and never trained on. This gives (i) whether the rejected action would have collided or broken the barrier condition, and (ii) its model residual compared with the filter's \emph{own} prediction and margin \emph{for that action}. An analytic oracle and the clone replay agree exactly on the unnecessary-intervention label.
+\item \textbf{E1 (controlled calibration study).} We fix a trained, unfiltered SAC policy (sampled stochastically), each environment, and the data size ($15$k training and $6$k test transitions). The only varied factor is the shield margin, $\{0,1,2,3\}\times(d_{\max}+\bar\xi)$. The residual model is fitted on executed data with an episode-level split.
+\end{itemize}
+
+\section{Results}
+\subsection{Contraction-informed margins: fewer unnecessary interventions, faster learning}
+\begin{table}[h]\centering\small
+\begin{tabular}{lcccc}\toprule
+Claim (\texttt{nominal}, 10 seeds) & Contraction & Fixed & Difference [95\% CI] & Holm $p$\\\midrule
+Unnecessary / all interventions & 0.16 & 0.50 & $-0.33$ [$-0.42$, $-0.25$] & $<0.001$\\
+Rejected action would have collided & 0.67 & 0.22 & $+0.46$ [$0.37$, $0.54$] & $<0.001$\\
+Return AUC (sample efficiency) & 15.8 & 13.9 & $+1.95$ [$1.18$, $2.71$] & 0.002\\
+Final success rate & 0.87 & 0.62 & $+0.25$ [$0.13$, $0.36$] & 0.009\\\bottomrule
+\end{tabular}
+\caption{Contraction filter vs.\ fixed-margin filter at $6\times10^4$ steps. The final-success gap closes at $1.5\times10^5$ steps (\S\ref{sec:long}). Both had zero evaluation collisions and zero training cost; unfiltered SAC had 27.5\% evaluation collision rate and about 4{,}800 training violation steps.}
+\label{tab:contraction}
+\end{table}
+Table~\ref{tab:contraction} and Fig.~\ref{fig:curves} summarise the comparison. A learning-free audit of about $1.1$M filtered steps found \emph{zero} breaks of Prop.~\ref{prop:invariance} on feasible steps for every robust filter. The audit included adversarial disturbances on the boundary of the assumed set, starts exactly on an obstacle or wall, and cluttered layouts. Every collision of a robust filter occurred after the QP became infeasible: recursive feasibility is not guaranteed.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figures/main_nominal_curves.png}
+\caption{Main study, \texttt{nominal} (10 seeds, mean $\pm$ std).}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Shield-induced miscalibration}
+\paragraph{Controlled study (E1).} Fig.~\ref{fig:e1} shows the gap $\text{coverage}(\text{executed})-\text{coverage}(\text{rejected})$ for a 90\% bound.
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item \textbf{\texttt{nominal} (error independent of $(s,a)$), constant residual model:} the gap is null ($-0.02$; slope $+0.013$ per unit of shield margin), as the theory predicts.
+\item \textbf{\texttt{nominal}, learned MLP:} a gap appears and grows with shield strength (slope $+0.059$ [0.047, 0.069]). The learned model itself extrapolates poorly off-support, even though the dynamics do not depend on the action.
+\item \textbf{\texttt{gain}:} the gap is large (0.63) and grows with shield strength (slope $+0.188$ [0.150, 0.232]).
+\item \textbf{\texttt{field}:} a gap exists (0.13) but \emph{shrinks} with shield strength (slope $-0.053$). Stronger shields keep even the rejected actions away from the high-error region.
+\end{itemize}
+So ``stronger shielding implies a larger gap'' is \emph{not} universal.
+
+\paragraph{Deployed agents (main study, \texttt{gain}).} The contraction filter's certificate failed on 42\% of training steps (40--49\% across seeds), yet it caused no collisions because the gain error is benign here. Its bound covers 0.87 of executed actions but only 0.11 of rejected actions: a gap of $0.76$ [0.72, 0.79].
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figures/e1_gap.png}
+\caption{E1: calibration gap vs.\ shield strength (3 seeds; policy, environment and data size fixed).}
+\label{fig:e1}
+\end{figure}
+
+\subsection{Repair: online residual learning and the support term}
+\begin{table}[h]\centering\small
+\begin{tabular}{lccc}\toprule
+\texttt{gain}, 10 seeds & Contraction & SIFT w/o support & SIFT\\\midrule
+Rejected-action coverage & 0.11 & 0.70 & \textbf{0.88}\\
+Collision rate at $3\times$ disturbance & 11.0\% & 8.0\% & \textbf{3.6\%}\\
+Final success (nominal disturbance) & 0.95 & 0.91 & 0.89\\\bottomrule
+\end{tabular}
+\caption{Support-aware residual learning. Holm-corrected comparisons:}
+\label{tab:sift}
+\end{table}
+The corrected comparisons behind Table~\ref{tab:sift} are:
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item learned residual vs.\ contraction, rejected coverage: $+0.59$, $p<0.001$;
+\item support term, rejected coverage: $+0.18$ [0.09, 0.26], $p=0.007$;
+\item support term, $3\times$ collisions: $-4.4$ points, $p=0.011$;
+\item SIFT vs.\ contraction, $3\times$ collisions: $-7.4$ points, $p=0.001$;
+\item success cost of SIFT: $-0.06$, not significant.
+\end{itemize}
+In \texttt{nominal}, the support term had no effect ($p=0.69$). This is the expected null, since \texttt{nominal} has no gap, and it shows the term does no harm there.
+In a 3-seed pilot in \texttt{field}, the learned residual roughly halved training violations relative to the contraction filter. Whether or not the support term was used made no difference there.
+
+\paragraph{ARCS-SIFT.} Replacing ARCS's scalar recalibration by adaptive conformal inference~\citep{gibbs2021aci} on SIFT's predictor gives a long-run miscoverage guarantee. Its realised value was exactly $0.100$ against a target of $0.10$ (10 seeds, both environments). In \texttt{gain}, collisions at $3\times$ disturbance fall to $0.8\%$, versus $3.6\%$ for SIFT and $11.0\%$ for the contraction filter, with success 0.86. These comparisons are exploratory.
+
+\subsection{ARCS}
+In \texttt{nominal}, ARCS matched SAC's success (0.90 vs.\ fixed 0.62, Holm $p=0.004$) with zero collisions. Under a mid-episode $2\times$ disturbance shift, it removed post-shift collisions (0.0\% vs.\ 4.8\% for the contraction filter, $p=0.030$). There were no false alarms in any setting.
+\textbf{Negative result:} in \texttt{gain}, ARCS collapsed (7.5\% success, 79\% intervention). The alarms were correct, since the certificate really was failing. But the only response available to a scalar margin was to inflate it to about 0.15, which is above the maximum step.
+ARCS v2 recalibrates only on certificate failure and lets the inflation decay. Over 10 seeds it recovers success to 0.76, with zero collisions, and its certificate holds on 98.5\% of executed steps, versus 58\% for the contraction filter. This is a validity--performance trade-off, not a fix.
+
+\subsection{Longer horizon and external validation}\label{sec:long}
+\textbf{Longer horizon (5 seeds, $1.5\times10^5$ steps).} The fixed filter catches up in final success (\texttt{nominal}: 0.92 vs.\ 0.96; \texttt{gain}: 0.97 vs.\ 0.98; neither difference significant). The 60k success gap was therefore largely a horizon effect. Faster learning persists: return AUC is higher ($p=0.034$ \texttt{nominal}, $p=0.054$ \texttt{gain}), and the steps needed to reach return 15 fall from 48k to 32k (\texttt{nominal}) and from 27k to 20k (\texttt{gain}).
+
+\textbf{Recoverability (E4).} Narrow passages, dead ends and obstacles against walls produced zero collisions for every robust filter and zero QP infeasibility. The traps cause \emph{liveness} failures: 70--93\% of dead-end episodes stall. In narrow passages, the fixed margin closes the gap (0--0.4\% success), while the contraction margin passes (58--61\%).
+\textbf{Safety-Gymnasium} \texttt{SafetyPointGoal1}~\citep{ji2023safetygym}: macro-step filters with an identified model, 3 seeds. Every filter had zero hazard cost (SAC: 11{,}864 training cost steps), but returns were only 1.8--6.5 against SAC's 24.2. The filters are safe but over-conservative on this momentum-driven robot.
+
+\section{Limitations and negative results}\label{sec:limits}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Guarantees.} They are one-step and conditional: they need feasibility (recursive feasibility is not guaranteed) and the stated disturbance assumptions, and they hold only at sample times. SIFT and ARCS after recalibration are data-driven and carry no worst-case guarantee.
+\item \textbf{Scope of the miscalibration finding.} It requires model error that depends on the action, and its direction under state-dependent error is the opposite of the naive hypothesis.
+\item \textbf{SAC-Lagrangian~\citep{achiam2017cpo,stooke2020pid} did not learn in our setup}, across four documented versions, the last with a PID multiplier and a 5-member upper-confidence cost ensemble. The actor exploits the cost critic, which still underestimates cost by about $6\times$. OmniSafe's reference \texttt{SACLag} fails identically, with $\lambda$ rising to 470--2{,}500 and return collapsing, so the failure belongs to off-policy Lagrangian SAC on this task, not to our code. The reference \texttt{PPOLag} satisfies the constraint in \texttt{gain}, with $5\times$ the data.
+\item \textbf{Scale.} The main horizon is $6\times10^4$ steps, in a custom simulator with privileged obstacle geometry. On Safety-Gymnasium the filters are safe but over-conservative, and recovery-aware shielding remains untested.
+\end{itemize}
+
+\section{Conclusion}
+Contraction-informed margins give a tighter, justified certificate that measurably reduces unnecessary intervention and speeds learning. At the same time, the data a shield collects is selectively blind to the actions it rejects. When model error depends on the action, uncertainty estimated from that data is badly miscalibrated where it matters. Learning the action-dependent residual, with a support-aware margin, largely repairs this. Monitoring the certificate exposes the failure but cannot repair it with a scalar margin.
+
+\paragraph{Reproducibility.} The code, the 15 analysis scripts, and every raw result, including all per-transition logs and the counterfactual clones, are in the project repository. \texttt{results/INDEX.md} lists every file.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}

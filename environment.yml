@@ -1,0 +1,20 @@
+name: safenav
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  # Pinned to the externally validated experiment environment.  Safety-Gymnasium 1.0.0
+  # requires Gymnasium 0.28.x, which in turn constrains these numerical packages.
+  - numpy=1.23.5
+  - scipy=1.15.2
+  - pandas=2.0.3
+  - matplotlib
+  - pytest
+  - tabulate
+  - pip:
+      - torch==2.5.1
+      - gymnasium==0.28.1
+      - safety-gymnasium==1.0.0
+      - mujoco==2.3.3
+      - omnisafe==0.5.0

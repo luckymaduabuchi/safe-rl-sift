@@ -1,0 +1,40 @@
+# Experiment artefacts: large, machine-specific, and often still in progress.
+runs/
+results/
+*.npz
+*.pt
+*.pkl
+*.ckpt
+*.log
+
+# Python, test, and editor state.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+.DS_Store
+
+# Local agent/cloud configuration and credentials.
+.aws/
+.codex/
+.agents/
+.env
+.env.*
+!.env.example
+
+# LaTeX build products; source and selected input figures remain tracked.
+paper/**/*.aux
+paper/**/*.bbl
+paper/**/*.blg
+paper/**/*.log
+paper/**/*.out
+paper/**/build.log
+paper/**/*.pdf
+
+# Local Git implementation state (the current directory contains an empty,
+# read-only placeholder; initialize the clone normally after publishing).
+.git/
