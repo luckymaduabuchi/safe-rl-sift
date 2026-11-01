@@ -33,7 +33,7 @@ paper/**/*.blg
 paper/**/*.log
 paper/**/*.out
 paper/**/build.log
-paper/**/*.pdf
+*.pdf
 
 # Local Git implementation state (the current directory contains an empty,
 # read-only placeholder; initialize the clone normally after publishing).
