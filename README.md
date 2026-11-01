@@ -141,13 +141,17 @@ and completion criteria for the frozen scale-up are in
 [`docs/neurips_scaleup_protocol.md`](docs/neurips_scaleup_protocol.md).  Do not commit regenerated artefacts;
 store them in a shared archival location and link their manifest in the experiment report.
 
-To independently rerun the complete research protocol on another machine, clone the repository, create the
-base environment, and run:
+The full inventory of current and historical experiment families, including a rerun entry point for each, is
+in [`docs/experiment_catalog.md`](docs/experiment_catalog.md). It identifies exploratory, corrupted, and
+incomplete output explicitly.
+
+To independently rerun only the current 10-seed research protocol on another machine (not the older pilots or
+audits), clone the repository, create the base environment, and run:
 
 ```bash
 conda env create -f environment.yml
 conda activate safenav
-bash scripts/reproduce_full_protocol.sh teammate_replication_001
+bash scripts/reproduce_10seed_protocol.sh teammate_replication_001
 ```
 
 This creates a fresh immutable `runs/teammate_replication_001/MANIFEST.json` before starting any work, then
