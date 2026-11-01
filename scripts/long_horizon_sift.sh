@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SNAP="${1:?pass runs/neurips_20261025_corrected/code_snapshot}"
 SNAP="$(cd "$SNAP" && pwd -P)"
-PY="${PYTHON:-/home/vm-user/anaconda3/envs/safenav/bin/python}"
+PY="${PYTHON:-python}"
 ROOT="$(pwd -P)"
 TAG="$(basename "$(dirname "$SNAP")")"
 test -f "$SNAP/../MANIFEST.json"

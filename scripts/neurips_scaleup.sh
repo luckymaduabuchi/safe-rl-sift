@@ -12,7 +12,7 @@ SNAP="${2:-$ROOT/runs/neurips_20261024_protocol/code_snapshot}"
 # The experiment modules execute from inside SNAP; canonicalise before that directory change so
 # manifest and output paths cannot accidentally be interpreted relative to the snapshot itself.
 SNAP="$(cd "$SNAP" && pwd -P)"
-PY="${PYTHON:-/home/vm-user/anaconda3/envs/safenav/bin/python}"
+PY="${PYTHON:-python}"
 TAG="$(basename "$(dirname "$SNAP")")"
 SEEDS="0 1 2 3 4 5 6 7 8 9"
 TASKS="SafetyPointGoal1-v0 SafetyPointGoal2-v0 SafetyCarGoal1-v0"

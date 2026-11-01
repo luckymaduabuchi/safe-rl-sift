@@ -141,6 +141,20 @@ and completion criteria for the frozen scale-up are in
 [`docs/neurips_scaleup_protocol.md`](docs/neurips_scaleup_protocol.md).  Do not commit regenerated artefacts;
 store them in a shared archival location and link their manifest in the experiment report.
 
+To independently rerun the complete research protocol on another machine, clone the repository, create the
+base environment, and run:
+
+```bash
+conda env create -f environment.yml
+conda activate safenav
+bash scripts/reproduce_full_protocol.sh teammate_replication_001
+```
+
+This creates a fresh immutable `runs/teammate_replication_001/MANIFEST.json` before starting any work, then
+runs the 10-seed E1 study, the Safety-Gymnasium study and calibration evaluation, SACLag/PPOLag/CPO baselines,
+and the 300k-step nominal/gain/field persistence study.  It is intentionally a multi-day CPU job; each
+machine must retain its own `runs/` and `results/` directories until statistical analysis is complete.
+
 ## Scope and scale-up status
 
 Safety-Gymnasium predictive-filter and calibration scripts are provided in
