@@ -1,0 +1,188 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{longtable}
+\hypersetup{colorlinks=true,urlcolor=blue,linkcolor=blue}
+\setlist[itemize]{nosep,leftmargin=*}
+\newcommand{\cmd}[1]{\texttt{\detokenize{#1}}}
+\title{SafeNav / SIFT Experiment Command Guide}
+\author{Project reproduction and interpretation guide}
+\date{\today}
+\begin{document}
+\maketitle
+
+\noindent\textbf{Purpose.} This guide states what every project command is intended to test, what
+it needs, and what it writes.  A successful command means that code executed; it does \emph{not}
+by itself validate a scientific claim.  Multi-seed tables, frozen manifests, raw logs, and the
+pre-registered analysis remain the evidence for a result.
+
+\section*{Before running}
+\begin{verbatim}
+conda env create -f environment.yml   # first time only
+conda activate safenav
+\end{verbatim}
+Run commands from the repository root.  The point-robot studies are simulated Gymnasium
+environments; Safety-Gymnasium studies use MuJoCo.  Files below \texttt{runs/} and
+\texttt{results/} are generated and should not be silently mixed with a released frozen batch.
+
+\section*{Learning-free checks}
+\begin{longtable}{p{0.31\linewidth}p{0.61\linewidth}}
+\textbf{Command} & \textbf{Objective and output}\\ \hline
+\cmd{python -m scripts.verify_filters} &
+Stress the hand-designed filters without RL learning.  It compares scripted goal-seeking and
+random policies over bounded disturbance scales.  Writes \texttt{results/verify\_filters.csv}.\\
+\cmd{python -m scripts.verify_filters live} &
+Open a desktop window with one actual simulation episode per filter, advancing one environment
+step per frame.  It is a diagnostic illustration and does not write or change the CSV.\\
+\cmd{python -m scripts.safety_audit} &
+Audit the barrier condition under adversarial disturbance, boundary starts, clutter, and
+inter-sample crossings.  Writes \texttt{results/safety\_audit.csv}.\\
+\cmd{python -m scripts.safety_audit live} &
+Animate one selected audit condition.  Options such as \texttt{--live-scenario clutter} and
+\texttt{--live-method adaptive} choose the diagnostic; this does not replace the aggregate audit.\\
+\cmd{python -m scripts.failure_detection} &
+Change the plant mid-episode (disturbance magnitude, rate, or actuator gain) and measure alarms,
+detection latency, collisions, and interventions.  Writes
+\texttt{results/failure\_detection.csv}.\\
+\cmd{python -m scripts.failure_detection live} &
+Animate one mid-episode shift.  The defaults show a gain shift; use \texttt{--live-kind} and
+\texttt{--live-scale} to inspect another failure mechanism.\\
+\cmd{python -m scripts.e4_recoverability} &
+Test narrow passages, dead ends, and wall-hugging layouts.  Separates safety failure from a
+liveness failure (the robot gets stuck).  It can evaluate trained SAC policies from
+\texttt{runs/main\_nominal}.  Writes \texttt{results/e4/e4.csv}.\\
+\cmd{python -m scripts.e4\_recoverability live} &
+Animate one passage/dead-end/wall-hug episode.  A saved SAC policy can be selected with
+\texttt{--live-policy runs/main\_nominal/sac/seed0}.\\
+\cmd{python -m pytest -q -m "not slow"} &
+Run the fast software tests (about one minute; count may change as tests evolve).  This checks
+implementation behavior, not experimental performance.\\
+\cmd{python -m pytest -q} &
+Run all tests, including slow ones.  Use before a release or a frozen rerun.\\
+\end{longtable}
+
+\section*{Point-robot training and analysis}
+\begin{longtable}{p{0.31\linewidth}p{0.61\linewidth}}
+\cmd{python -m safenav.train --method adaptive --seed 0 --steps 60000 --out runs/my\_test} &
+Train one reproducible SAC plus filter run.  Saves configuration, training/evaluation CSVs,
+transition log, and \texttt{model.pt} under \texttt{runs/my\_test/adaptive/seed0}.\\
+\cmd{python -m safenav.train --method sift --env-variant gain --seed 0 --out runs/my\_test} &
+Train one SIFT run under action-dependent gain mismatch: a controlled setting for
+shield-induced miscalibration.\\
+\cmd{... --live} &
+For either single-run command, append \texttt{--live} to open one live, deterministic episode of
+the final learned policy after training.  A graphical desktop is required.\\
+\cmd{python -m scripts.run_experiments --methods fixed adaptive --seeds 0 1 2 --out runs/my\_grid --workers 3 -- --steps 60000 --device cpu} &
+Launch the method-by-seed grid with matched point-robot budgets.  Each cell calls
+\texttt{safenav.train}; its output is one run directory per method and seed.\\
+\cmd{python -m scripts.run_experiments ... --live --workers 1 -- --steps 60000} &
+Run grid cells serially and show a final-policy episode after each cell.  Serial execution is
+required so multiple worker processes do not compete for a GUI.\\
+\cmd{python -m scripts.analyze runs/my\_grid --out results/my\_grid --reference fixed} &
+Aggregate learning curves and per-seed statistics, using fixed as the stated paired reference.
+This is analysis, so it has charts and tables rather than a live robot episode.\\
+\end{longtable}
+
+\section*{Historical point-robot batches}
+\begin{longtable}{p{0.31\linewidth}p{0.61\linewidth}}
+\cmd{bash scripts/main\_study.sh} &
+Historical nominal and gain main study: six methods, ten seeds, 60k steps, plus analysis,
+counterfactual calibration, stress, and shift tests.  Treat historical outputs separately from
+manifest-locked reruns.\\
+\cmd{DEVICE=cpu bash scripts/followup.sh} &
+Historical ARCS-v2 addition and longer-horizon (150k-step) comparisons.\\
+\cmd{python -m scripts.run\_experiments ... --env-variant gain/field ...} &
+E3 controlled SIFT mechanism study.  Compares unfiltered, fixed, contraction, global-margin
+SIFT, and support-aware SIFT under gain or spatial-field model error.\\
+\cmd{bash scripts/e3\_post.sh} &
+Analyze E3, then compute counterfactual executed-versus-rejected calibration and stress tests.\\
+\cmd{python -m scripts.safety\_audit --methods adaptive adaptive\_rec arcs arcs2 fixed ...} &
+C3 recovery audit: checks whether recovery extensions change safety or feasibility in difficult
+layouts.\\
+\end{longtable}
+
+\section*{External Safety-Gymnasium and conventional baselines}
+\textbf{Native 3-D visual check (does not write results):}
+\begin{verbatim}
+python -m scripts.sg_view --task SafetyPointGoal1-v0
+python -m scripts.sg_view --task SafetyPointGoal2-v0
+python -m scripts.sg_view --task SafetyCarGoal1-v0
+\end{verbatim}
+These commands use \texttt{render\_mode="human"} and show MuJoCo's own world.  They use a
+random policy, so they verify that the simulator and graphical display work; they are not
+trained-policy evaluations.
+
+\begin{longtable}{p{0.31\linewidth}p{0.61\linewidth}}
+\cmd{python -m scripts.sg\_validate --seeds 0 1 2 --out results/e7\_reproduction} &
+Earlier macro-step SafetyPointGoal1 study.  It identifies a local model and evaluates filters on
+a momentum robot.\\
+\cmd{python -m scripts.sg\_validate live} &
+Open the same task in MuJoCo's 3-D viewer without starting the benchmark.\\
+\cmd{python -m scripts.sg\_predictive --seeds 0 1 2 --out results/e7b\_reproduction} &
+Earlier predictive-filter study on PointGoal1, PointGoal2, and CarGoal1.  This is external
+validation, but three seeds are exploratory rather than decisive.\\
+\cmd{python -m scripts.sg\_predictive live --live-task SafetyCarGoal1-v0} &
+Open the selected external task in the 3-D viewer without training.\\
+\cmd{python -m scripts.sg\_calibration --source results/e7b\_reproduction --out results/e1\_sg\_reproduction} &
+External calibration analysis using saved predictive-study data; examines executed and rejected
+action uncertainty.\\
+\cmd{python -m scripts.sg\_calibration live} &
+Open a 3-D external-task visual check; calibration itself remains a headless data-analysis run.\\
+\cmd{python -m scripts.omnisafe\_runs --seeds 0 1 2 --out results/omnisafe\_reproduction} &
+Run conventional constrained-RL baselines (SACLag and PPOLag by default; CPO is opt-in) on the
+custom CMDP and selected Safety-Gymnasium tasks.  Their on/off-policy step budgets differ and
+must be reported, not called matched compute.\\
+\cmd{python -m scripts.omnisafe\_analyze --dir results/omnisafe\_reproduction} &
+Summarize OmniSafe logs.  Inspect raw \texttt{progress.csv} files and wall-clock metadata before
+making comparisons.\\
+\end{longtable}
+
+\section*{Unified visualization of every experiment}
+First discover all available replayable models, logs, and tables:
+\begin{verbatim}
+python -m scripts.visualize_experiments --list
+\end{verbatim}
+The output gives a replay command for a completed model and a plot command for a data artifact.
+Calibration, counterfactual, statistical, audit, and baseline experiments are measurement
+collections, so their honest visualization is a plot rather than an invented live trajectory.
+
+\begin{verbatim}
+# Completed custom point-robot policy
+python -m scripts.view_run runs/<tag>_long_horizon_gain/adaptive/seed0
+
+# Completed trained Safety-Gymnasium predictive policy in MuJoCo 3-D
+python -m scripts.view_sg_run \
+  results/<tag>_safetygym/runs/SafetyPointGoal1-v0/psf/seed0
+
+# Plot active or completed learning curves, calibration, or OmniSafe logs
+python -m scripts.visualize_experiments \
+  --results runs/<tag>_long_horizon_gain \
+  --out results/visualizations/long_gain
+python -m scripts.visualize_experiments \
+  --results results/<tag>_e1_sg --out results/visualizations/e1_sg
+python -m scripts.visualize_experiments \
+  --results results/<tag>_omnisafe --out results/visualizations/omnisafe
+\end{verbatim}
+
+\section*{Visualization limits and interpretation}
+Live windows are implemented for custom point-robot verification, safety audit, failure detection,
+E4, and final evaluation of \texttt{safenav.train}/serial \texttt{run\_experiments} cells.
+Safety-Gymnasium has both a native 3-D random-policy check and a trained-policy viewer for completed
+predictive-filter runs.  OmniSafe, calibration, analysis, and pytest produce data artifacts; the
+unified visualizer renders these as plots.  A seed still training can be plotted from its current
+CSV, but cannot be replayed as a final learned policy before it saves a checkpoint. A GUI in a
+parallel batch would alter timing. Use visualizations for debugging and explanation, never as
+aggregate evidence by themselves.
+
+\section*{Recommended evidence order}
+\begin{enumerate}[nosep]
+\item Run tests and learning-free checks.
+\item Freeze code and manifest; run the ten-seed point-robot and external protocols.
+\item Check every seed, raw log, confidence interval, paired effect, and corrected test.
+\item Use live viewers for debugging and explanation, never as aggregate evidence.
+\end{enumerate}
+\end{document}
