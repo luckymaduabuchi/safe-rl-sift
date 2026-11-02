@@ -6,8 +6,30 @@ machines and cluster workers.  The viewer advances the supplied environment once
 import numpy as np
 
 
+def ensure_interactive_backend():
+    """Select a GUI backend or fail clearly instead of silently using non-interactive Agg."""
+    import matplotlib
+
+    noninteractive = {"agg", "cairo", "pdf", "pgf", "ps", "svg", "template"}
+    if matplotlib.get_backend().lower() not in noninteractive:
+        return
+    errors = []
+    for backend in ("TkAgg", "QtAgg"):
+        try:
+            matplotlib.use(backend, force=True)
+            return
+        except (ImportError, RuntimeError) as exc:
+            errors.append(f"{backend}: {exc}")
+    raise RuntimeError(
+        "No graphical Matplotlib backend is available. Run this from the desktop, then install Tk "
+        "with `conda install -n safenav -c conda-forge tk`, or install a Qt backend. "
+        + " | ".join(errors)
+    )
+
+
 def show_point_episode(env, policy, seed, title="Live point-robot episode", interval_ms=100):
     """Open a desktop window and execute ``env.step`` once per animation frame."""
+    ensure_interactive_backend()
     import matplotlib.pyplot as plt
     from matplotlib.animation import FuncAnimation
     from matplotlib.patches import Circle

@@ -35,6 +35,8 @@ def run_live(policy_name="goal_seeker", scale=1.0, seed=20_001, interval_ms=100)
     diagnostic and does not write or alter results/verify_filters.csv.
     """
     # Import plotting only for this opt-in mode, so batch verification remains headless-friendly.
+    from safenav.live import ensure_interactive_backend
+    ensure_interactive_backend()
     import matplotlib.pyplot as plt
     from matplotlib.animation import FuncAnimation
     from matplotlib.patches import Circle
