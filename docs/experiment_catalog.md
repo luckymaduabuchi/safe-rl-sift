@@ -23,6 +23,7 @@ are saved below `runs/replication_001*` and `results/replication_001*`.
 | Study | Recorded output | Rerun command / entry point |
 | --- | --- | --- |
 | Filter verification | `verify_filters.csv` | `python -m scripts.verify_filters` |
+| Filter visualization | `visualize/{trajectories.png,filters.gif,verify_summary.png}` | `python -m scripts.visualize_filters` |
 | Safety audit | `safety_audit.csv` | `python -m scripts.safety_audit` |
 | Failure detection | `failure_detection.csv` | `python -m scripts.failure_detection` |
 | 3-seed pilot | `pilot_*` | command below |

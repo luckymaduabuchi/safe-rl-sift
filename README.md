@@ -21,6 +21,7 @@ python -m pytest            # QP solver, contraction bound, filter invariance, c
 | [safenav/train.py](safenav/train.py) | Training loop for one method/seed with periodic evaluation |
 | [safenav/evaluate.py](safenav/evaluate.py) | Evaluation helpers and the disturbance stress test CLI |
 | [scripts/verify_filters.py](scripts/verify_filters.py) | Learning-free verification of filters on deterministic and disturbed dynamics |
+| [scripts/visualize_filters.py](scripts/visualize_filters.py) | Static and animated replay of one identical episode through each filter; optionally plots the verification summary |
 | [scripts/run_experiments.py](scripts/run_experiments.py) | Parallel method × seed grid |
 | [scripts/analyze.py](scripts/analyze.py) | Learning curves, summary table, safety--return frontier, and paired per-seed statistics with Holm correction |
 | [scripts/safety_audit.py](scripts/safety_audit.py) | Audit of the guarantee: adversarial disturbances, boundary starts, clutter, crossings between samples |
@@ -101,6 +102,7 @@ Infeasible steps are logged as solver failures. Outside these assumptions, safet
 ```bash
 # 1. learning-free filter verification (deterministic + bounded disturbance tests)
 python -m scripts.verify_filters                     # -> results/verify_filters.csv
+python -m scripts.visualize_filters                   # -> results/visualize/{trajectories.png,filters.gif,verify_summary.png}
 
 # 2. pilot: every method, 3 seeds, 60k steps each (matched budgets)
 python -m scripts.run_experiments --seeds 0 1 2 --out runs/pilot
