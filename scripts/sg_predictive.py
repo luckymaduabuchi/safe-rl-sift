@@ -300,6 +300,7 @@ def train(task_id, method, seed, model, decisions, start, eval_every, out):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("mode", nargs="?", choices=["live"])
     ap.add_argument("--tasks", nargs="+", default=TASKS)
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
@@ -308,7 +309,14 @@ def main():
     ap.add_argument("--eval-every", type=int, default=4_000)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--out", default="results/e7b")
+    ap.add_argument("--live-task", choices=TASKS, default=TASKS[0])
+    ap.add_argument("--live-seed", type=int, default=0)
+    ap.add_argument("--live-steps", type=int, default=500)
     args = ap.parse_args()
+    if args.mode == "live":
+        from scripts.sg_view import run_live
+        run_live(args.live_task, args.live_seed, args.live_steps)
+        return
     os.makedirs(args.out, exist_ok=True)
     models = {}
     for task in args.tasks:

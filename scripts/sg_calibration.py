@@ -147,6 +147,7 @@ def job(task, lam, seed, n_train, n_test, out, source):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("mode", nargs="?", choices=["live"])
     ap.add_argument("--tasks", nargs="+", default=["SafetyPointGoal1-v0", "SafetyCarGoal1-v0"])
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--n-train", type=int, default=8000)
@@ -155,7 +156,15 @@ def main():
     ap.add_argument("--out", default="results/e1_sg")
     ap.add_argument("--source", default="results/e7b",
                     help="predictive-filter run directory containing models, closed-loop margins, and SAC policy")
+    ap.add_argument("--live-task", choices=["SafetyPointGoal1-v0", "SafetyPointGoal2-v0", "SafetyCarGoal1-v0"],
+                    default="SafetyPointGoal1-v0")
+    ap.add_argument("--live-seed", type=int, default=0)
+    ap.add_argument("--live-steps", type=int, default=500)
     args = ap.parse_args()
+    if args.mode == "live":
+        from scripts.sg_view import run_live
+        run_live(args.live_task, args.live_seed, args.live_steps)
+        return
     os.makedirs(os.path.join(args.out, "raw"), exist_ok=True)
     jobs = [(t, lam, s, args.n_train, args.n_test, args.out, args.source)
             for t in args.tasks for lam in LAMS for s in args.seeds]

@@ -228,6 +228,7 @@ def train(method, seed, ident, steps, start_steps, eval_every, out_dir):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("mode", nargs="?", choices=["live"])
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--steps", type=int, default=30_000, help="macro-steps (x10 simulator steps)")
@@ -235,7 +236,13 @@ def main():
     ap.add_argument("--eval-every", type=int, default=3_000)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default="results/e7")
+    ap.add_argument("--live-seed", type=int, default=0)
+    ap.add_argument("--live-steps", type=int, default=500)
     args = ap.parse_args()
+    if args.mode == "live":
+        from scripts.sg_view import run_live
+        run_live(ENV_ID, args.live_seed, args.live_steps)
+        return
     os.makedirs(args.out, exist_ok=True)
     ident_path = os.path.join(args.out, "identification.json")
     if not os.path.exists(ident_path):
