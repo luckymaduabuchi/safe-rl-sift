@@ -102,6 +102,7 @@ Infeasible steps are logged as solver failures. Outside these assumptions, safet
 ```bash
 # 1. learning-free filter verification (deterministic + bounded disturbance tests)
 python -m scripts.verify_filters                     # -> results/verify_filters.csv
+python -m scripts.verify_filters live                # -> opens a live diagnostic episode for every filter
 python -m scripts.visualize_filters                   # -> results/visualize/{trajectories.png,filters.gif,verify_summary.png}
 
 # 2. pilot: every method, 3 seeds, 60k steps each (matched budgets)
