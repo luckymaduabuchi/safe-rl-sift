@@ -24,7 +24,13 @@ def main():
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--out", default="runs/pilot")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
+    ap.add_argument("--live", action="store_true",
+                    help="open one final-policy episode after each run; requires --workers 1")
     args = ap.parse_args(argv)
+    if args.live:
+        if args.workers != 1:
+            ap.error("--live requires --workers 1 so GUI windows are not opened by parallel workers")
+        extra.append("--live")
 
     def run(job):
         method, seed = job

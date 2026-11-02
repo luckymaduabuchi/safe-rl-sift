@@ -102,6 +102,9 @@ def parse_args(argv=None):
                     help="model-error structure of the true dynamics (filters keep their nominal assumptions)")
     ap.add_argument("--out", default="runs/pilot")
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--live", action="store_true",
+                    help="after training, open one live deterministic evaluation episode (desktop only)")
+    ap.add_argument("--live-interval-ms", type=int, default=100)
     return ap.parse_args(argv)
 
 
@@ -204,6 +207,16 @@ def main(argv=None):
     if hasattr(env.safety_filter, "residual_model"):  # learned filter state (SIFT)
         with open(os.path.join(run_dir, "filter_state.pkl"), "wb") as f:
             pickle.dump(env.safety_filter.residual_model, f)
+    if args.live:
+        from safenav.live import show_point_episode
+        live_env = make_env(args.method, env_cfg, filter_kwargs, args.assumed_scale)
+        if hasattr(env.safety_filter, "residual_model"):
+            import copy
+            live_env.safety_filter.residual_model = copy.deepcopy(env.safety_filter.residual_model)
+            live_env.safety_filter.residual_model.frozen = True
+        show_point_episode(live_env, lambda o: agent.act(o, deterministic=True), 10_000 + args.seed,
+                           title=f"{args.method}, seed {args.seed}: final learned policy",
+                           interval_ms=args.live_interval_ms)
     return run_dir
 
 

@@ -18,6 +18,7 @@ import pandas as pd
 from safenav.env import EnvConfig, PointNavEnv
 from safenav.filters import make_filter
 from safenav.wrappers import SafetyFilterWrapper
+from safenav.live import show_point_episode
 
 # "nominal" is the standard (non-robust) CBF-QP: no margin, no disturbance model
 METHODS = ["nominal", "fixed", "adaptive", "arcs", "arcs2", "arcs_nofallback", "arcs_nocontraction", "adaptive_empirical"]
@@ -76,11 +77,30 @@ def run(kind, scale, method, policy_name, episodes, shift_step):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("mode", nargs="?", choices=["live"])
     ap.add_argument("--episodes", type=int, default=100)
     ap.add_argument("--shift-step", type=int, default=20)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--out", default="results/failure_detection.csv")
+    ap.add_argument("--live-kind", choices=["magnitude", "rate", "gain"], default="gain")
+    ap.add_argument("--live-scale", type=float, default=1.5)
+    ap.add_argument("--live-method", choices=METHODS, default="adaptive")
+    ap.add_argument("--live-policy", choices=["goal_seeker", "random"], default="goal_seeker")
+    ap.add_argument("--live-seed", type=int, default=40_000)
+    ap.add_argument("--live-interval-ms", type=int, default=100)
     args = ap.parse_args()
+    if args.mode == "live":
+        nominal = EnvConfig()
+        cfg = replace(nominal, shift_step=args.shift_step, shift_kind=args.live_kind, shift_scale=args.live_scale)
+        env = SafetyFilterWrapper(PointNavEnv(cfg), make_filter(args.live_method, nominal))
+        base, rng = env.unwrapped, np.random.default_rng(0)
+        policy = (lambda _o: cfg.a_max * (base.goal - base.p) /
+                  (np.linalg.norm(base.goal - base.p) + 1e-9)) if args.live_policy == "goal_seeker" \
+            else (lambda _o: rng.uniform(-cfg.a_max, cfg.a_max, 2))
+        show_point_episode(env, policy, args.live_seed,
+                           title=f"Failure detection: {args.live_kind} shift at step {args.shift_step}, {args.live_method}",
+                           interval_ms=args.live_interval_ms)
+        return
     jobs = [(k, s, m, p, args.episodes, args.shift_step) for k, s in SHIFTS for m in METHODS
             for p in ["goal_seeker", "random"]]
     with Pool(args.workers) as pool:

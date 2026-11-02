@@ -19,6 +19,7 @@ from safenav.env import EnvConfig, PointNavEnv
 from safenav.evaluate import load_run
 from safenav.filters import make_filter
 from safenav.wrappers import SafetyFilterWrapper
+from safenav.live import show_point_episode
 
 LAYOUTS = ["passage", "deadend", "wallhug"]
 METHODS = ["nominal", "fixed", "adaptive", "adaptive_rec", "arcs", "arcs2"]
@@ -72,11 +73,35 @@ def run(layout, method, policy_name, episodes):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("mode", nargs="?", choices=["live"])
     ap.add_argument("--episodes", type=int, default=100)
     ap.add_argument("--sac-runs", nargs="*", default=[f"runs/main_nominal/sac/seed{s}" for s in range(5)])
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default="results/e4")
+    ap.add_argument("--live-layout", choices=LAYOUTS, default="passage")
+    ap.add_argument("--live-method", choices=METHODS, default="adaptive_rec")
+    ap.add_argument("--live-policy", default="goal_seeker",
+                    help="goal_seeker, random, or a trained run directory such as runs/main_nominal/sac/seed0")
+    ap.add_argument("--live-seed", type=int, default=60_000)
+    ap.add_argument("--live-interval-ms", type=int, default=100)
     args = ap.parse_args()
+    if args.mode == "live":
+        cfg = replace(EnvConfig(), layout=args.live_layout)
+        env = SafetyFilterWrapper(PointNavEnv(cfg), make_filter(args.live_method, EnvConfig()))
+        base, rng = env.unwrapped, np.random.default_rng(0)
+        if args.live_policy.startswith("runs/"):
+            agent = load_run(args.live_policy)[0]
+            policy = lambda obs: agent.act(obs, deterministic=True)
+        elif args.live_policy == "goal_seeker":
+            policy = lambda _o: cfg.a_max * (base.goal - base.p) / (np.linalg.norm(base.goal - base.p) + 1e-9)
+        elif args.live_policy == "random":
+            policy = lambda _o: rng.uniform(-cfg.a_max, cfg.a_max, 2)
+        else:
+            ap.error("--live-policy must be goal_seeker, random, or a run directory under runs/")
+        show_point_episode(env, policy, args.live_seed,
+                           title=f"E4 recoverability: {args.live_layout}, {args.live_method}",
+                           interval_ms=args.live_interval_ms)
+        return
     os.makedirs(args.out, exist_ok=True)
     policies = ["goal_seeker", "random"] + args.sac_runs
     jobs = [(l, m, p, args.episodes) for l in LAYOUTS for m in METHODS for p in policies]

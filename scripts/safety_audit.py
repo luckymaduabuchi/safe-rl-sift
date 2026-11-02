@@ -32,6 +32,7 @@ import pandas as pd
 from safenav.env import EnvConfig, PointNavEnv
 from safenav.filters import make_filter
 from safenav.wrappers import SafetyFilterWrapper
+from safenav.live import show_point_episode
 
 METHODS = ["fixed", "adaptive", "arcs", "arcs2", "arcs_nocontraction", "arcs_nofallback", "adaptive_nocontraction", "nominal"]
 SCENARIOS = ["random_dist", "adversarial", "start_on_obstacle", "start_on_wall", "clutter"]
@@ -152,12 +153,38 @@ def audit(scenario, method, policy_name, episodes):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("mode", nargs="?", choices=["live"])
     ap.add_argument("--episodes", type=int, default=200)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--out", default="results/safety_audit.csv")
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--scenarios", nargs="+", default=SCENARIOS)
+    ap.add_argument("--live-scenario", choices=SCENARIOS, default="adversarial")
+    ap.add_argument("--live-method", choices=METHODS, default="adaptive")
+    ap.add_argument("--live-policy", choices=["goal_seeker", "random"], default="goal_seeker")
+    ap.add_argument("--live-seed", type=int, default=30_000)
+    ap.add_argument("--live-interval-ms", type=int, default=100)
     args = ap.parse_args()
+    if args.mode == "live":
+        cfg = EnvConfig()
+        true_cfg = replace(cfg, n_obstacles=12, r_min=0.15, r_max=0.3) if args.live_scenario == "clutter" else cfg
+        env_cls = AdversarialEnv if args.live_scenario == "adversarial" else PointNavEnv
+        env = SafetyFilterWrapper(env_cls(true_cfg), make_filter(args.live_method, true_cfg))
+        base, rng = env.unwrapped, np.random.default_rng(0)
+        if args.live_scenario in ("start_on_obstacle", "start_on_wall"):
+            original_reset = env.reset
+            def reset_with_start(seed=None, options=None):
+                result = original_reset(seed=seed, options=options)
+                place_start(base, args.live_scenario, rng)
+                return result
+            env.reset = reset_with_start
+        policy = (lambda _o: true_cfg.a_max * (base.goal - base.p) /
+                  (np.linalg.norm(base.goal - base.p) + 1e-9)) if args.live_policy == "goal_seeker" \
+            else (lambda _o: rng.uniform(-true_cfg.a_max, true_cfg.a_max, 2))
+        show_point_episode(env, policy, args.live_seed,
+                           title=f"Safety audit: {args.live_scenario}, {args.live_method}",
+                           interval_ms=args.live_interval_ms)
+        return
     jobs = [(s, m, p, args.episodes) for s in args.scenarios for m in args.methods for p in ["goal_seeker", "random"]]
     with Pool(args.workers) as pool:
         rows = pool.starmap(audit, jobs)
