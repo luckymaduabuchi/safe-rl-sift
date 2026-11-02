@@ -50,8 +50,8 @@ def rot(theta):
 
 
 class Robot:
-    def __init__(self, task_id):
-        self.env = safety_gymnasium.make(task_id)
+    def __init__(self, task_id, render_mode=None):
+        self.env = safety_gymnasium.make(task_id, render_mode=render_mode)
         self.task = self.env.unwrapped.task
         self.prev_theta = 0.0
 
