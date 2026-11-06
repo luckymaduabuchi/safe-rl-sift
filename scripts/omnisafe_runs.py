@@ -74,7 +74,9 @@ def run(algo, env_id, seed, steps, cost_limit, out, adjusted=False):
            # so concurrent runs of the same algorithm/env/seed would otherwise share (and corrupt) one log
            "logger_cfgs": {"use_wandb": False, "use_tensorboard": False,
                            "log_dir": os.path.join(out, f"{steps // 1000}k")}}
-    if cost_limit is not None:
+    # CPO enforces its trust-region constraint directly and OmniSafe's CPO schema rejects
+    # Lagrangian-specific options. SACLag/PPOLag use the explicit cost limit instead.
+    if cost_limit is not None and algo != "CPO":
         cfg["lagrange_cfgs"] = {"cost_limit": cost_limit}
     if adjusted:
         # OmniSafe's SACLag defaults (warmup_epochs = 100, i.e. 200k steps before the multiplier is ever
