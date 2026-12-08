@@ -25,7 +25,7 @@ import torch
 from safenav.sac import SAC
 from scripts.sg_clone import counterfactual_position
 from scripts.sg_predictive import M, PredictiveFilter, Robot, closed_loop_choice, rollout_step
-from scripts.shield_calibration import (choose_beta, conformal_q, fit_density_ratio, fit_mlp,
+from scripts.shield_calibration import (choose_beta, conformal_q, fit_density_ratio, fit_kmm_ratio, fit_mlp,
                                         knn_dist, local_conformal_widths, split_episode_roles,
                                         weighted_conformal_widths)
 
@@ -99,6 +99,8 @@ def analyse(tr, te, seed):
     x_prop_fit = tr["x_rej"][fit][tr["intervened"][fit]]
     ratio = fit_density_ratio(z(X[fit]), z(x_prop_fit), seed)
     w_cal = ratio(z(X[cal]))
+    kmm_ratio = fit_kmm_ratio(z(X[cal]), z(x_prop_fit), seed)
+    w_cal_kmm = kmm_ratio(z(X[cal]))
     ens = ensemble_fit(z(X[fit]), R[fit], seed)
     m_cal, sd_cal = ens(z(X[cal]))
     s0 = float(np.median(sd_cal)) + 1e-9
@@ -119,6 +121,9 @@ def analyse(tr, te, seed):
                       ("mlp_local_knn", e_m, local_conformal_widths(z(X[cal]), s_cal, z(x))),
                       ("mlp_weighted_shift", e_m,
                        weighted_conformal_widths(s_cal, w_cal, ratio(z(x))) if name == "rejected"
+                       else np.full(len(r), q["mlp"])),
+                      ("mlp_kmm_cp", e_m,
+                       weighted_conformal_widths(s_cal, w_cal_kmm, kmm_ratio(z(x))) if name == "rejected"
                        else np.full(len(r), q["mlp"])))
         for bound, err, width in (("constant", e_c, np.full(len(r), q["const"])), *mlp_bounds,
                                   ("ensemble", e_e, q["ens"] * (sd_e + s0))):
@@ -156,7 +161,7 @@ def main():
     ap.add_argument("--out", default="results/e1_sg")
     ap.add_argument("--source", default="results/e7b",
                     help="predictive-filter run directory containing models, closed-loop margins, and SAC policy")
-    ap.add_argument("--live-task", choices=["SafetyPointGoal1-v0", "SafetyPointGoal2-v0", "SafetyCarGoal1-v0"],
+    ap.add_argument("--live-task", choices=["SafetyPointGoal1-v0", "SafetyPointGoal2-v0", "SafetyCarGoal1-v0", "SafetyRacecarGoal2-v0"],
                     default="SafetyPointGoal1-v0")
     ap.add_argument("--live-seed", type=int, default=0)
     ap.add_argument("--live-steps", type=int, default=500)
@@ -174,6 +179,12 @@ def main():
     df.to_csv(os.path.join(args.out, "rows.csv"), index=False)
     w = df.pivot_table(index=["task", "shield", "seed", "bound"], columns="set", values=["coverage", "mean_width"]).reset_index()
     w.columns = ["_".join(c).strip("_") for c in w.columns]
+    # A valid conservative filter may make no interventions in a small smoke
+    # run. Preserve that fact as NaN rather than failing the entire batch or
+    # silently treating absent rejected actions as coverage zero.
+    for col in ("coverage_executed", "coverage_rejected", "mean_width_executed", "mean_width_rejected"):
+        if col not in w:
+            w[col] = np.nan
     w["gap"] = w["coverage_executed"] - w["coverage_rejected"]
     w.to_csv(os.path.join(args.out, "gaps_per_seed.csv"), index=False)
     s = w.groupby(["task", "bound", "shield"])[["coverage_executed", "coverage_rejected", "gap", "mean_width_rejected"]].mean()

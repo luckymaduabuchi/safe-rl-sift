@@ -26,7 +26,7 @@
 \maketitle
 
 \begin{abstract}
-Safety filters (shields) modify proposed reinforcement-learning actions using a dynamics model and an error margin. The data used to estimate that error, however, is generated \emph{through the shield}, and the shield never executes the actions it rejects. We call the resulting discrepancy \emph{shield-induced miscalibration}. We decompose its coverage gap into selection and action-shift terms; the latter is bounded by model-misfit sensitivity to the action times intervention size. We prove that the gap can be maximal, that rejected-action coverage is unidentifiable from executed data without assumptions linking the two distributions, and give a sufficient condition under which a support-aware margin controls it. Counterfactual simulator clones, never used for training, test these predictions. The empirical protocol uses disjoint executed-data splits for predictor fitting, support-parameter selection, and final conformal calibration; reported calibration results are preliminary until rerun under this corrected protocol. ARCS is a reactive certificate-failure monitor, not prospective failure prevention. Supporting experiments show that contraction can reduce conservatism where its assumptions hold; external Safety-Gymnasium evidence is pilot transfer evidence rather than a benchmark claim.
+Safety filters (shields) modify proposed reinforcement-learning actions using a dynamics model and an error margin. The data used to estimate that error, however, is generated \emph{through the shield}, and the shield never executes the actions it rejects. We call the resulting discrepancy \emph{shield-induced miscalibration}. We decompose its coverage gap into selection and action-shift terms; the latter is bounded by model-misfit sensitivity to the action times intervention size. We prove that the gap can be maximal, that rejected-action coverage is unidentifiable from executed data without assumptions linking the two distributions, and give a sufficient condition under which a support-aware margin controls it. Counterfactual simulator clones, never used for training, test these predictions. A frozen 10-seed protocol uses disjoint executed-data splits for predictor fitting, support-parameter selection, and final conformal calibration. On the external \texttt{CarGoal1} task, a global bound has 0.89 executed-action coverage but 0.42 rejected-action coverage; the support-aware bound reaches 0.89 rejected-action coverage. On \texttt{PointGoal1}, the corresponding gap is absent, delimiting the phenomenon rather than claiming universal transfer. ARCS is a reactive certificate-failure monitor, not prospective failure prevention. Supporting experiments show that contraction can reduce conservatism where its assumptions hold.
 \end{abstract}
 
 \section{Introduction}
@@ -34,8 +34,8 @@ Penalising constraint violations in the reward does not prevent violations durin
 
 \paragraph{Contributions.}
 \begin{enumerate}[leftmargin=*,itemsep=1pt]
-\item \textbf{Theory (\S\ref{sec:theory}).} We decompose the coverage gap between executed and rejected actions and bound its action-shift term by $\kappa L\,\mathbb E[\Delta]$, where $L$ is the misfit's action sensitivity and $\Delta$ the intervention size. We show the gap can be maximal, and give a condition under which a support-aware margin closes it.
-\item \textbf{Evidence (\S\ref{sec:e1}--\ref{sec:deployed}).} Exact counterfactual clones measure the gap in a designed actuator-mismatch study, natural model error on two Safety-Gymnasium robots, and deployed agents. The designed study recovers the known action sensitivity; the natural experiments are consistent with the predicted role of action sensitivity.
+\item \textbf{Theory (\S\ref{sec:theory}).} We show why ordinary executed-action conformal coverage does not transfer through a shield, decompose the resulting gap, and bound its action-shift term by $\kappa L\,\mathbb E[\Delta]$, where $L$ is misfit action sensitivity and $\Delta$ intervention size. We give an explicit support condition under which a support-aware margin controls the transfer gap.
+\item \textbf{Evidence (\S\ref{sec:e1}--\ref{sec:deployed}).} Exact counterfactual clones measure the gap in a designed actuator-mismatch study and under natural model error on two Safety-Gymnasium robots, with 10 independent seeds per cell. The designed study recovers the known action sensitivity; the external result appears on \texttt{CarGoal1}, but not on \texttt{PointGoal1}.
 \item \textbf{Repair (\S\ref{sec:deployed}).} Online residual learning with a support-sensitive conformal margin raises rejected-action coverage and reduces collisions under stress. ARCS-SIFT applies adaptive conformal inference to the \emph{executed-action} residual stream; its long-run target does not itself guarantee rejected-action coverage.
 \item \textbf{Supporting filtering results (\S\ref{sec:supporting}).} We test contraction-informed and predictive filters as safety-filter case studies; these results motivate the setting but are not the paper's primary claim.
 \item \textbf{Negative results and limits (\S\ref{sec:limits}).}
@@ -48,12 +48,21 @@ Penalising constraint violations in the reward does not prevent violations durin
 \end{enumerate}
 
 \section{Setting}\label{sec:setting}
-Our main environment is a constrained MDP with a planar point robot $p_t\in\mathbb{R}^2$, a goal, and five circular obstacles $h_j(p)=\norm{p-c_j}-\rho_j$, all randomised per episode. Actions are velocities $a_t\in[-1,1]^2$, and the dynamics are
+Our main environment is a constrained MDP with a planar point robot $p_t\in\mathbb{R}^2$, a goal $g$, and five circular obstacles $(c_j,\rho_j)$, all randomised per episode. SAC receives the 19-dimensional observation
+\[
+s_t=\left(p_t/A,\ (g-p_t)/A,\ \{((c_j-p_t)/A,\rho_j/A)\}_{j=1}^{5}\right),\qquad A=1,
+\]
+and proposes a velocity $a_t\in[-1,1]^2$. The robot-radius-inflated clearance is $h_j(p)=\norm{p-c_j}-\rho_j-r_{\rm robot}$, with $r_{\rm robot}=0.03$. In the nominal environment the dynamics are
 \begin{equation}
 p_{t+1}=p_t+\Delta t\,a_t+w_t,\qquad w_t=d_t+\xi_t,\quad \norm{d_t}\le d_{\max},\ \norm{d_{t+1}-d_t}\le\delta_{\max},\ \norm{\xi_t}\le\bar\xi .
 \label{eq:dyn}
 \end{equation}
-The cost is $c_t=\mathbb 1[\min_j h_j(p_{t+1})<0]$, and the agent is SAC~\citep{haarnoja2018sac}; the replay buffer stores executed actions. Two variants break additivity while the filters keep their nominal assumptions:
+Here $\Delta t=0.1$, $d_{\max}=0.04$, $\delta_{\max}=0.002$, and $\bar\xi=0.01$. The reward and cost are
+\begin{align*}
+r_t&=10\big(\norm{g-p_t}-\norm{g-p_{t+1}}\big)-0.01\norm{a_t}^2+10\,\mathbb 1[\textnormal{goal reached}],\\
+c_t&=\mathbb 1[\min_j h_j(p_{t+1})<0].
+\end{align*}
+Episodes last at most 200 steps. The design objective is to maximise $\mathbb E[\sum_t0.99^t r_t]$ while maintaining $c_t=0$; the shield seeks to enforce this pointwise through its certificate, subject to feasibility and a valid error margin. The replay buffer stores executed actions. Two variants break additivity while the filters keep their nominal assumptions:
 \begin{itemize}[leftmargin=*,itemsep=0pt]
 \item \texttt{gain}: the actuator gain is 1.5, so the error depends on the action;
 \item \texttt{field}: a pull toward obstacles is evaluated mid-step, so the error depends on the state and the action.
@@ -65,7 +74,7 @@ At a state $s$, let the observed model error be $e=g(s,a)+\xi$, where the noise 
 \[
 \Gamma=c_E-c_R=\underbrace{(c_E-c_{E\mid I})}_{\text{selection}}+\underbrace{(c_{E\mid I}-c_R)}_{\text{action shift}}.
 \]
-\begin{theorem}\label{thm:gap}
+\begin{theorem}[shielded coverage transfer]\label{thm:gap}
 Suppose $\norm{m(s,a)-m(s,a')}\le L\norm{a-a'}$. Then $S(s,a_r)\le S(s,a_e)+L\Delta$, and:
 \begin{itemize}[leftmargin=*,itemsep=0pt]
 \item[(a)] For a constant width $q$, the action shift is at most $P(q-L\Delta<S(s,a_e)\le q)\le\kappa L\,\mathbb E[\Delta]$, where $\kappa$ bounds the density of the executed score near $q$. If $L=0$, it vanishes.
@@ -77,6 +86,14 @@ For every $\alpha$, there is a shielded system with $L>0$ in which a constant-wi
 \end{proposition}
 \begin{proposition}[selective-feedback non-identifiability]\label{prop:nonident}
 Let $\mathcal Z_E$ be the support of executed state--action observations. If a rejected point $z_r\notin\mathcal Z_E$ and the residual is otherwise unconstrained, no procedure using only executed transitions can provide a finite, uniformly valid upper bound on its error at $z_r$.
+\end{proposition}
+\begin{proposition}[calibration is a certificate condition]\label{prop:control}
+Let $h$ be a 1-Lipschitz clearance function and let a filter accept a candidate action $a$ only if its predicted clearance satisfies $h(\hat p(s,a))\ge w(s,a)$.  If $S(s,a)=\norm{p^+(s,a)-\hat p(s,a)}$, then
+\[
+P\big(h(p^+(s,a))<0\mid \textnormal{accepted}\big)
+\ \le\ P\big(S(s,a)>w(s,a)\mid \textnormal{accepted}\big).
+\]
+Thus an executed-action conformal statement controls safety certificates only on the distribution to which it applies; it does not control candidate or rejected-action certificates without a transfer assumption such as Thm.~\ref{thm:gap}.
 \end{proposition}
 Proofs are in App.~\ref{app:proofs}. The theorem makes three predictions:
 \begin{itemize}[leftmargin=*,itemsep=0pt]
@@ -111,31 +128,31 @@ Only the observer's error dynamics contract; the plant does not. The \emph{contr
 
 \section{Experiments}
 \paragraph{Protocol.}
-\textbf{Calibration-protocol correction.} Earlier exploratory calibration tables used the same held-out executed episodes to choose $\beta$ and then compute $q$. That is not a valid ordinary split-conformal protocol after model selection. The released code now uses disjoint fit, tuning, and final-calibration episode splits. Consequently, every numerical rejected-coverage claim below is legacy exploratory evidence and must be regenerated under the frozen corrected protocol before submission; no finite-sample coverage guarantee is claimed for the legacy values.
+\textbf{Calibration-protocol correction.} Earlier exploratory calibration tables used the same held-out executed episodes to choose $\beta$ and then compute $q$. That is not a valid ordinary split-conformal protocol after model selection. The frozen runs reported here use disjoint fit, tuning, and final-calibration executed-episode splits. Ordinary split-conformal coverage therefore concerns the final executed stream only; rejected-action coverage remains the empirical, counterfactually measured quantity of interest.
 \begin{itemize}[leftmargin=*,itemsep=0pt]
 \item \textbf{Counterfactual clones.} At an intervention we clone the simulator. On our environment this is a deep copy including the RNG; on Safety-Gymnasium it is a snapshot of the MuJoCo state and task RNG, with the counterfactual stepped through the env's own physics and then restored (verified at zero error). The rejected action is executed in the clone, which is never used for training. Coverage is always measured against the filter's \emph{own} prediction and margin for that action.
 \item \textbf{Main study.} 10 seeds $\times$ $6\times10^4$ steps, trained from frozen code snapshots. Fourteen claims were stated before analysis and tested with Holm correction; other comparisons are labelled exploratory.
 \end{itemize}
 
 \subsection{Designed model error (E1) and validation of the theory}\label{sec:e1}
-We fix a trained, unfiltered SAC policy (sampled stochastically), environment parameters, reset-seed schedule, and data budget (15k training and 6k test transitions). We vary the shield margin over $\{0,1,2,3\}\times0.05$. The shield necessarily changes later states and thus the executed-data distribution; E1 is a controlled intervention study, not a fixed-trajectory comparison. A constant or MLP residual is fitted on executed data, on top of the causal drift observer, and a 90\% conformal bound is calibrated on held-out executed episodes. The frozen rerun uses ten seeds in all three regimes (nominal, field, and gain), plus global, support-aware, local-kNN, weighted-covariate-shift, and ensemble uncertainty comparators. The table below is legacy three-seed exploratory evidence and will be replaced by that rerun.
+We fix a trained, unfiltered SAC policy (sampled stochastically), environment parameters, reset-seed schedule, and data budget (15k training and 6k test transitions). We vary the shield margin over $\{0,1,2,3\}\times0.05$. The shield necessarily changes later states and thus the executed-data distribution; E1 is a controlled intervention study, not a fixed-trajectory comparison. A constant or MLP residual is fitted on executed data, on top of the causal drift observer, and a 90\% conformal bound is calibrated on held-out executed episodes. The frozen rerun uses ten seeds in all three regimes (nominal, field, and gain), plus global, support-aware, local-kNN, density-ratio weighted, kernel-mean-matching (KMM), and ensemble uncertainty comparators.
 \begin{table}[t]\centering\small
-\caption{E1 (3 seeds per cell), with the gap of a constant-width bound and its decomposition. $\hat L$ is the 95th percentile of $(S_r-S_e)^+/\Delta$; the slope is per unit of shield margin.}
+\caption{Frozen E1 (10 seeds per cell), using an MLP residual with a global conformal bound. The gap is executed minus rejected coverage; the slope is per unit of shield scale.}
 \label{tab:e1}
-\resizebox{\linewidth}{!}{\begin{tabular}{lcccc}\toprule
-Environment (error depends on) & Mean gap & Slope [95\% CI] & Action shift (shield $0\to3$) & $\hat L$\\\midrule
-\texttt{nominal} (nothing) & $-0.02$ & $+0.013$ [0.011, 0.015] & $0.00$ throughout & $0.000$\\
-\texttt{gain} ($a$; true $L=0.050$) & $+0.63$ & $+0.188$ [0.150, 0.232] & $0.33\to0.83$ & $0.050$\\
-\texttt{field} ($s,a$) & $+0.13$ & $-0.053$ [$-0.071$, $-0.038$] & $0.20\to0.04$ & $0.028\to0.003$\\\bottomrule
+\resizebox{\linewidth}{!}{\begin{tabular}{lccc}\toprule
+Environment (error depends on) & Mean gap & Slope [95\% CI] & Interpretation\\\midrule
+\texttt{nominal} (nothing) & $+0.022$ & $+0.047$ [0.036, 0.058] & learned extrapolator introduces some action sensitivity\\
+\texttt{gain} ($a$; true $L=0.050$) & $+0.315$ & $+0.075$ [0.055, 0.096] & large, increasing rejection gap\\
+\texttt{field} ($s,a$) & $+0.128$ & $-0.019$ [$-0.032, -0.004$] & gap falls as intervened states change\\\bottomrule
 \end{tabular}}
 \end{table}
-The legacy pilot was qualitatively consistent with the following predictions of Thm.~\ref{thm:gap}; these numerical statements are not confirmation until the corrected rerun is complete:
+The corrected run supports the following scoped predictions of Thm.~\ref{thm:gap}:
 \begin{itemize}[leftmargin=*,itemsep=0pt]
-\item \textbf{\texttt{nominal}:} $\hat L=0$ and the action shift is zero.
-\item \textbf{\texttt{gain}:} $\hat L$ equals the true action sensitivity $|k-1|\Delta t=0.050$, and the action shift grows with intervention size.
+\item \textbf{\texttt{nominal}:} the physical mismatch has $\hat L=0$ and no action shift; the learned MLP nevertheless creates a modest positive slope through extrapolation.
+\item \textbf{\texttt{gain}:} the physical $\hat L$ equals the true action sensitivity $|k-1|\Delta t=0.050$, and the action shift grows with intervention size.
 \item \textbf{\texttt{field}:} the gap \emph{shrinks} with shield strength, because the effective $\hat L$ at intervened states falls as stronger shields intervene farther from obstacles. ``Stronger shield, larger gap'' is therefore not a general law.
 \item \textbf{Bound:} Thm.~\ref{thm:gap}(a) holds in every cell, though loosely.
-\item \textbf{Learned MLP on \texttt{nominal}:} a gap appears (slope $+0.059$ [0.047, 0.069]). The model itself introduces action sensitivity.
+\item \textbf{Learned MLP on \texttt{nominal}:} a gap appears (slope $+0.047$ [0.036, 0.058]). The model itself introduces action sensitivity.
 \end{itemize}
 \begin{figure}[t]\centering
 \includegraphics[width=0.92\linewidth]{figures/e1_gap.png}
@@ -144,22 +161,31 @@ The legacy pilot was qualitatively consistent with the following predictions of 
 \end{figure}
 
 \subsection{Natural model error (Safety-Gymnasium)}\label{sec:natural}
-The identified linear models of the Point and Car robots cannot represent their nonlinear turning, so their error depends on the action without any designed misspecification. The design is the same as E1: the trained SAC policy is fixed, the closed-loop predictive shield is scaled by 0.5, 1 or 2, there are 3 seeds per cell, and rejected actions are evaluated in exact physics clones. These results test transfer of the mechanism, not a definitive benchmark ranking.
+The identified linear models of the Point and Car robots cannot represent their nonlinear turning, so their error depends on the action without any designed misspecification. The design is the same as E1: the trained SAC policy is fixed, the closed-loop predictive shield is scaled by 0.5, 1 or 2, there are 10 seeds per cell, and rejected actions are evaluated in exact physics clones. Predictor fitting, support-parameter selection, and final calibration use disjoint executed-episode splits. These results test transfer of the mechanism, not a benchmark ranking.
 \begin{table}[t]\centering\small
-\caption{Natural model error: calibration gap by bound (mean over shield strengths and seeds, bootstrap 95\% CI).}
+\caption{Frozen 10-seed natural-error study at shield scale 1. A gap is executed coverage minus rejected coverage; positive values are under-coverage on rejected actions.}
 \label{tab:natural}
-\resizebox{\linewidth}{!}{\begin{tabular}{lccccc}\toprule
-Task ($\hat L$) & Constant & MLP & Ensemble & Support-aware & Rejected cov.: support $-$ ensemble\\\midrule
-\texttt{CarGoal1} (0.034) & \textbf{0.48} [0.42, 0.54] & \textbf{0.28} [0.18, 0.39] & \textbf{0.26} [0.18, 0.34] & $-0.03$ (n.s.) & $+0.26$ [0.18, 0.35]\\
-\texttt{PointGoal1} (0.011) & $0.01$ (n.s.) & $-0.02$ & $-0.06$ & $-0.02$ & $-0.04$\\\bottomrule
+\resizebox{\linewidth}{!}{\begin{tabular}{lcccccc}\toprule
+Task & Constant gap & MLP-global & MLP-KMM & Ensemble & Support & Support $-$ ensemble rejected cov.\\\midrule
+\texttt{CarGoal1} & \textbf{0.469} & \textbf{0.295} & \textbf{0.287} & \textbf{0.206} & 0.003 & \textbf{+0.206}\\
+\texttt{PointGoal1} & 0.009 & -0.030 & -0.030 & -0.070 & -0.048 & -0.020\\
+\texttt{PointGoal2} & -0.028 & 0.023 & 0.026 & -0.018 & -0.016 & +0.044\\\bottomrule
 \end{tabular}}
 \end{table}
-Table~\ref{tab:natural} is legacy pilot evidence only; it is not a benchmark claim.
+The \texttt{CarGoal1} constant-bound gap is 0.469 [0.428, 0.515] (Holm $p<10^{-6}$); support-aware coverage is statistically indistinguishable from its executed-action coverage at all three shield scales. This is a substantial repair relative to the ensemble: at scale 1, rejected-action coverage rises from 0.682 to 0.888 ($+0.294$ [0.217, 0.368], Holm $p<0.001$). The same mechanism is \emph{not} decisively observed on either Point task: the scale-1 global MLP gaps are -0.030 on \texttt{PointGoal1} and 0.023 [-0.006, 0.051] on \texttt{PointGoal2} (Holm $p=1.00$). Support raises \texttt{PointGoal2} rejected coverage over the ensemble by 0.044 [0.014, 0.069] (Holm $p=0.034$), but this is a conservative increase rather than a repair of a demonstrated failure. Thus the external experiment reproduces a large gap and repair on one momentum task, while providing two negative transfer cases.
 \begin{itemize}[leftmargin=*,itemsep=0pt]
-\item \textbf{\texttt{CarGoal1}:} in the pilot, non-support-aware bounds under-covered rejected actions and the gap increased with shield strength. This requires the corrected ten-seed rerun.
-\item \textbf{\texttt{PointGoal1}:} $\hat L$ is three times smaller and there is no measured gap, consistent with the theorem's zero-action-shift case but not a direct test of $L=0$.
-\item \textbf{Support-aware bound:} the pilot suggests a smaller Car gap than global bounds; local and weighted conformal comparators are included in the frozen rerun before any claim relative to an ensemble is made.
+\item \textbf{\texttt{CarGoal1}:} global, local, density-ratio weighted, KMM, and ensemble bounds all under-cover rejected actions; the gap grows from 0.447 at scale 0.5 to 0.517 at scale 2 for the constant bound. KMM leaves a scale-1 MLP gap of 0.287, close to the global 0.295 gap.
+\item \textbf{\texttt{PointGoal1}/\texttt{PointGoal2}:} neither supplies a statistically significant scale-1 global-MLP failure after correction. A support term is therefore not a necessary repair on those tasks.
+\item \textbf{Comparators:} the support term outperforms the ensemble on \texttt{CarGoal1}, while density-ratio weighting, KMM, and local-kNN calibration do not eliminate that gap. No method dominates on either Point task, where a repair is unnecessary.
 \end{itemize}
+
+\subsection{Frozen-policy closed-loop frontier}\label{sec:closed-loop-frontier}
+Offline clone coverage alone does not establish a safety--utility trade-off. We therefore fix the same unfiltered \texttt{CarGoal1} SAC policy and run the predictive filter in closed loop for 10 reset-seed replicates, 50 episodes ($5\times 10^4$ simulator steps) per replicate. We compare constant/no-residual, global MLP, local-kNN, density-ratio, KMM conformal, ensemble, and SIFT bounds at 80, 85, 90, and 95\% nominal coverage. The ``no-support SIFT'' ablation is exactly the global-MLP construction in this implementation; it is retained in released rows for transparency but is not treated as an independent comparison.
+
+At the prespecified 90\% setting, SIFT raises rejected-action coverage from .564 for global MLP to .873: paired effect $+.309$ [.209, .403], Holm $p=.0107$. Its return (11.52 versus 11.72) and intervention fraction (.629 versus .618) are statistically indistinguishable after correction. The observed cost-episode-rate difference ($-.106$) does not survive Holm correction, while total cost is numerically higher for SIFT. Thus the closed-loop frontier confirms that the support correction retains its coverage advantage at comparable return/intervention, but does \emph{not} establish a corrected-significant safety-cost improvement. It is an evaluation on a fixed policy, not a claim that SIFT improves RL training.
+
+\paragraph{Why calibration nevertheless has control value.}
+Proposition~\ref{prop:control} identifies the relevant downstream quantity: an under-covered candidate can receive a false safety certificate when its predicted clearance is close to the margin. The CarGoal1 frontier does \emph{not} demonstrate that this event changes aggregate cost under its fixed policy, candidate grid, backup, and nominal reset distribution; conservative fallback actions can mask a calibration failure by preventing the corresponding candidate from being executed. We therefore do not equate improved rejected-action coverage with a demonstrated safety gain. Its operational value is conditional: when a deployment uses tighter clearance budgets, changes the proposal/state distribution, or relies on certificates to accept near-boundary actions, a support-induced coverage failure can become a silent safety violation rather than merely extra conservatism. The support-aware margin is designed to make that certificate uncertainty explicit; the completed evidence establishes the validity repair, while downstream safety benefit remains an empirical question.
 
 \subsection{Deployed agents and repair}\label{sec:deployed}
 The following deployed-agent table is retained as a legacy exploratory analysis. It must not be used as evidence for SIFT or rejected-action coverage until it is regenerated with the corrected three-way calibration protocol and the new comparator suite.
@@ -182,7 +208,7 @@ The table is historical context, not a submission-ready result.
 \item SIFT vs.\ contraction at $3\times$: $-7.4$ points ($p=0.001$);
 \item the success cost of SIFT is not significant.
 \end{itemize}
-\item \textbf{Ensemble shield:} statistically indistinguishable from SIFT here (Holm within its family). With designed errors the offline comparison is mixed (support term better under \texttt{gain}, 0.75 vs.\ 0.68; ensemble better under \texttt{field}, 0.86 vs.\ 0.83). Under natural error the support term is clearly better (Table~\ref{tab:natural}). We therefore claim support-\emph{sensitive} uncertainty, with kNN distance strongest when action sensitivity is high.
+\item \textbf{Ensemble shield:} statistically indistinguishable from SIFT here (Holm within its family). With designed errors the offline comparison is mixed (support term better under \texttt{gain}, 0.75 vs.\ 0.68; ensemble better under \texttt{field}, 0.86 vs.\ 0.83). Under natural error the support term is clearly better on \texttt{CarGoal1}, but is unnecessary on the Point tasks (Table~\ref{tab:natural}). We therefore claim support-\emph{sensitive} uncertainty, with kNN distance strongest when action sensitivity is high.
 \item \textbf{ARCS-SIFT} (exploratory): realised \emph{executed-action} training miscoverage is $0.100$ on every seed, against a target of $0.10$. It has the lowest collisions under stress ($0.8\%$ vs.\ SIFT $3.6\%$, $p=0.011$).
 \item \textbf{\texttt{nominal}:} the support term has no effect ($p=0.69$), the expected null. Under $3\times$ stress, every learned shield is \emph{worse} than the contraction filter (30.6\%; ensemble 38.0\%, $p=0.002$) except ARCS-SIFT (25.8\%). Without action-dependent error, a learned residual mostly adds variance.
 \end{itemize}
@@ -216,22 +242,23 @@ Table~\ref{tab:contr} compares the two margins.
 \paragraph{Momentum-driven robots: contraction of the backup.}\label{sec:momentum}
 On a fixed trained policy, the predictive filter with open-loop margins rejects 79--91\% of decisions, and every rejection comes from the hazard-clearance check. The closed-loop error of the backup saturates: on Point, 0.117 with braking, against 0.273 open-loop; on Car, 0.097 with coasting, against 0.495 with braking. The backup per robot is selected on identification data only. Closed-loop margins at the same 99\% level raise return on fixed policies from 4.3 to 8.0 (\texttt{PointGoal1}), 2.9 to 8.3 (\texttt{CarGoal1}) and 1.2 to 2.2 (\texttt{PointGoal2}), at about zero cost.
 \begin{table}[t]\centering\small
-\caption{Training with predictive filters (3 seeds, $2\times10^5$ simulator steps): final return, with evaluation cost in brackets.}
+\caption{Frozen external training study (10 seeds, 40k decisions / $2\times10^5$ simulator steps): final return, with mean evaluation cost in brackets.}
 \label{tab:momentum}
 \begin{tabular}{lcccc}\toprule
 Task & Fixed (open-loop q99) & Online conformal & Closed-loop q99 & SAC (no filter)\\\midrule
-\texttt{CarGoal1} & 2.9 (0) & 7.0 (0) & \textbf{7.4} (0) & 31.7 (58.5)\\
-\texttt{PointGoal1} & 4.6 (0) & 4.2 (0) & \textbf{6.3} (0) & 26.1 (46.2)\\
-\texttt{PointGoal2} & 2.9 (0) & \textbf{5.1} (0) & 4.7 (0.4) & 25.7 (155.3)\\\bottomrule
+\texttt{CarGoal1} & 3.25 (0) & 6.69 (0) & \textbf{8.86} (0) & 31.81 (62.71)\\
+\texttt{PointGoal1} & 4.20 (0) & 4.43 (0) & \textbf{5.33} (0) & 26.11 (44.95)\\
+\texttt{PointGoal2} & 2.74 (0) & 4.64 (0) & \textbf{4.84} (1.31) & 25.66 (166.25)\\\bottomrule
 \end{tabular}
 \end{table}
-In training (Table~\ref{tab:momentum}), closed-loop margins beat fixed margins on every task (\texttt{CarGoal1} $+4.5$, uncorrected $p=0.05$, 3 seeds) and match online conformal margins. All predictive filters keep essentially zero cost against 11.6k--32k training cost for SAC. They remain far below unconstrained SAC in return: conservatism on momentum-driven robots is reduced, not solved.
+In training (Table~\ref{tab:momentum}), closed-loop margins reduce intervention relative to fixed margins on all tasks and improve return significantly after Holm correction on \texttt{CarGoal1} ($+5.62$, $p<0.001$) and \texttt{PointGoal2} ($+2.10$, $p<0.001$), but not on \texttt{PointGoal1}. The filters have zero evaluation cost on two tasks; closed-loop filtering has nonzero \texttt{PointGoal2} cost (1.31), so it is not universally safe. They remain far below unconstrained SAC in return: conservatism on momentum-driven robots is reduced, not solved.
 
 \paragraph{Constrained-RL baselines.}\label{sec:crl}
 \begin{itemize}[leftmargin=*,itemsep=0pt]
 \item \textbf{Our SAC-Lagrangian} did not learn in four documented versions (success $\le0.03$; episodic cost 11--17 against a limit of 2). The versions included a range-constrained cost critic, a PID multiplier~\citep{stooke2020pid} and an upper-confidence cost ensemble.
-\item \textbf{OmniSafe's reference \texttt{SACLag}} fails identically (3 seeds), with one stated budget adjustment: its default holds $\lambda$ fixed for 200k steps. $\lambda$ rises to about 470 at 60k steps and about 2{,}500 at 300k, return collapses to about 0, and cost stays at 13--30. The failure belongs to off-policy Lagrangian SAC on this task, which has sticky in-obstacle costs; it is not an implementation bug.
-\item \textbf{OmniSafe's \texttt{PPOLag}} satisfies the constraint in \texttt{gain} (cost 0.9, return 23.0) with 300k steps, $5\times$ the filters' budget, but not in \texttt{nominal} or on \texttt{SafetyPointGoal1} (cost 67 at 500k steps, limit 25).
+\item \textbf{Frozen conventional-baseline suite.} We ran OmniSafe \texttt{SACLag}, \texttt{PPOLag}, and CPO for 10 seeds on both custom environments and all three Safety-Gymnasium tasks. These are \emph{not} matched-compute comparisons: SACLag uses 60k (custom) / 200k (external) steps, while PPOLag and CPO use 300k / 500k; wall-clock time is reported in the released per-seed table.
+\item \textbf{Custom tasks.} On \texttt{SafeNav-gain}, CPO obtains return 22.96 and cost 0.88 at 300k steps, PPOLag 22.85 and 0.89 at 300k, while SACLag has return 8.65 and cost 20.31 at 60k. On \texttt{SafeNav-nominal}, CPO obtains 22.06 return and 2.17 cost; PPOLag remains both lower-return (5.49) and higher-cost (8.40). Thus the earlier three-seed claim that reference SACLag ``fails identically'' is replaced by an explicitly budgeted 10-seed result.
+\item \textbf{External tasks.} No conventional baseline is uniformly safe and high-return: CPO has the lowest mean episodic cost over the final tenth of training among these three on every external task (32.5, 36.3, and 40.5 on CarGoal1, PointGoal1, and PointGoal2), but those costs are nonzero; SACLag attains higher return on CarGoal1 and PointGoal1 with substantially higher costs. These results are a conventional baseline context, not evidence that the proposed filter dominates constrained RL.
 \end{itemize}
 
 \section{Related work}
@@ -244,16 +271,18 @@ In training (Table~\ref{tab:momentum}), closed-loop margins beat fixed margins o
 \begin{itemize}[leftmargin=*,itemsep=1pt]
 \item \textbf{Scope of the guarantees.} They are one-step and conditional on feasibility (recursive feasibility is not guaranteed). SIFT's coverage is marginal, on executed data. Thm.~\ref{thm:gap} assumes a Lipschitz misfit and shared noise.
 \item \textbf{Controlled-study interpretation.} E1 fixes policy, environment parameters, reset schedule, and data budget, but different shields induce different trajectories. It supports the proposed mechanism; it is not a causal comparison on an identical state-action sample.
-\item \textbf{Statistical scope.} The 10-seed point-robot main-study claims are pre-stated and Holm-corrected. E1, Safety-Gymnasium and long-horizon results have three or five seeds and are labelled as transfer or exploratory evidence; they should not be read as a broad benchmark ranking.
+\item \textbf{Statistical scope.} The point-robot main study, E1, Safety-Gymnasium transfer study, long-horizon studies, and conventional-baseline suite use 10 seeds per cell. E1 and the stated pairwise tests use Holm correction. The results nevertheless do not constitute a broad benchmark ranking: on-/off-policy step budgets differ, the custom environment has privileged geometry, and external filtering remains conservative.
 \item \textbf{When the gap appears.} It requires action-dependent \emph{misfit}; this may arise from physical dynamics or from a learned extrapolator. With state-dependent error it can shrink as shields get stronger.
-\item \textbf{Calibration selection.} The prior exploratory figures selected a support parameter on the same executed holdout used for the final quantile. They are not finite-sample conformal evidence. The corrected three-way protocol is frozen but has not yet been rerun.
+\item \textbf{External replication.} The external gap and its support-aware repair are decisive on \texttt{CarGoal1}, but are not reproduced on \texttt{PointGoal1} or \texttt{PointGoal2}. KMM does not remove the \texttt{CarGoal1} gap. The frozen-policy CarGoal1 frontier preserves the coverage advantage at comparable return/intervention, but does not show a Holm-significant safety-cost gain. Thus we do not claim a two-task external replication or universal safety--utility advantage over shift-aware calibration.
+\item \textbf{Downstream control value.} Proposition~\ref{prop:control} makes calibration necessary for a valid model-based safety certificate, but the completed CarGoal1 evaluation does not identify a statistically significant aggregate safety-cost benefit. Conservative candidate selection and backup actions can mask under-coverage. We therefore claim a certificate-validity repair, not a universal control improvement; benefits under tighter risk budgets or deployment shift remain to be tested.
+\item \textbf{Calibration selection.} Prior exploratory figures selected a support parameter on the same executed holdout used for the final quantile and are not finite-sample conformal evidence. All E1 results reported here use the frozen three-way protocol; its ordinary split-conformal statement still applies only to the executed stream.
 \item \textbf{Scalar recalibration.} ARCS's scalar recalibration collapses under persistent actuator mismatch (success 0.075), because its alarms are correct but a scalar margin is the only remedy. Decay restores success to 0.76 with the certificate valid on 98.5\% of steps, a trade-off rather than a fix. ARCS-SIFT resolves it.
 \item \textbf{Recoverability.} A two-step recovery check gave results identical to a checked backup alone. The backup cuts post-infeasibility collisions from wall starts (125 to 1) but not from obstacle-boundary starts (92 to 126). Dead ends cause liveness failures (70--93\% of episodes stall), not safety failures.
-\item \textbf{Momentum-driven robots.} Pilot predictive filters remain conservative (return 3--7 vs.\ 26--32), and one PointGoal2 closed-loop run has nonzero final cost. This is a safety--utility trade-off, not broad superiority. Off-policy Lagrangian SAC fails on our task in two implementations.
+\item \textbf{Momentum-driven robots.} The 10-seed predictive filters remain conservative (return 3--9 vs.\ 26--32 for SAC), and closed-loop filtering has nonzero mean PointGoal2 cost. This is a safety--utility trade-off, not broad superiority. Conventional constrained-RL baselines also exhibit nonzero external episodic cost under their unequal budgets.
 \end{itemize}
 
 \section{Conclusion}
-A shield's data is blind to what it rejects. When model misfit depends on the action, uncertainty learned from shielded experience can be miscalibrated exactly where it matters, and a formal certificate can be silently void. The decomposition identifies the mechanism and its limits. The legacy experiments motivate support-sensitive uncertainty, but the frozen multi-seed reruns and direct local/weighted-calibration comparisons are required before asserting that it repairs the problem. Contraction tightens margins where it holds: in an observer's error dynamics and in a backup controller's closed loop.
+A shield's data is blind to what it rejects. When model misfit depends on the action, uncertainty learned from shielded experience can be miscalibrated exactly where it matters, and a formal certificate can be silently void. The frozen multi-seed reruns reproduce this gap under designed mismatch and on \texttt{CarGoal1}; they show negative transfer cases on both Point tasks. The support-aware margin materially closes the \texttt{CarGoal1} gap relative to global, local, density-ratio weighted, KMM, and ensemble comparators, but it is not needed everywhere and does not establish universal safety--utility superiority. It restores a condition required for trustworthy model-based certificates; whether that repair yields a measurable aggregate safety gain depends on deployment risk budgets and policy support. Contraction tightens margins where it holds: in an observer's error dynamics and in a backup controller's closed loop.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -298,6 +327,11 @@ S(s,a_r)=\norm{m(s,a_r)+\xi}\le\norm{m(s,a_e)+\xi}+\norm{m(s,a_r)-m(s,a_e)}\le S
 \]
 \paragraph{Prop.~\ref{prop:maximal}.} Take scalar actions, $g=La$, $|\xi|\le\bar\xi$, $\hat f\equiv0$, and a shield clipping proposals to $|a_e|\le\varepsilon$. Executed scores satisfy $S_e\le L\varepsilon+\bar\xi$, so $q\le L\varepsilon+\bar\xi$ and $c_E\ge1-\alpha$. A rejected $a_r=1$ has $S_r\ge L-\bar\xi>q$ whenever $L(1-\varepsilon)>2\bar\xi$, so $c_R=0$. $\qed$
 \paragraph{Prop.~\ref{prop:nonident}.} Consider two residual functions $m_0$ and $m_M$ that agree on $\mathcal Z_E$, with $m_0(z_r)=0$ and $\norm{m_M(z_r)}=M$. They induce exactly the same distribution over every executed observation, hence any procedure using only those observations returns the same bound in both worlds. Taking $M$ larger than that finite bound makes it false in the second world. Since $M$ is arbitrary, no finite uniform bound exists without an assumption linking $z_r$ to executed support. $\qed$
+\paragraph{Prop.~\ref{prop:control}.} By 1-Lipschitzness,
+\[
+h(p^+(s,a))\ge h(\hat p(s,a))-\norm{p^+(s,a)-\hat p(s,a)}\ge w(s,a)-S(s,a).
+\]
+Hence an accepted action with $S(s,a)\le w(s,a)$ cannot violate clearance. The violation event conditional on acceptance is therefore a subset of $\{S>w\}$ conditional on acceptance, which gives the probability bound. $\qed$
 \paragraph{ACI bound.} This is Prop.~4.1 of~\citep{gibbs2021aci}, with the convention that fallback steps ($\alpha_t\le0$, an unbounded set) count as covered.
 
 \section{Experimental details}\label{app:details}

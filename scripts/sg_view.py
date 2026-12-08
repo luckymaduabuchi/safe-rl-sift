@@ -9,7 +9,7 @@ import time
 import numpy as np
 import safety_gymnasium
 
-TASKS = ["SafetyPointGoal1-v0", "SafetyPointGoal2-v0", "SafetyCarGoal1-v0"]
+TASKS = ["SafetyPointGoal1-v0", "SafetyPointGoal2-v0", "SafetyCarGoal1-v0", "SafetyRacecarGoal2-v0"]
 
 
 def run_live(task_id="SafetyPointGoal1-v0", seed=0, steps=500, fps=30):

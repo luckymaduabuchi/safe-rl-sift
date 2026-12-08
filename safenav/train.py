@@ -209,6 +209,7 @@ def main(argv=None):
             pickle.dump(env.safety_filter.residual_model, f)
     if args.live:
         from safenav.live import show_point_episode
+        # A fresh evaluation environment prevents the on-policy training filter state from leaking in.
         live_env = make_env(args.method, env_cfg, filter_kwargs, args.assumed_scale)
         if hasattr(env.safety_filter, "residual_model"):
             import copy

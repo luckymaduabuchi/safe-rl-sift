@@ -28,12 +28,23 @@ The frozen runner executes all of the following after raw data collection:
 
 * E1 action-independent nominal-noise control versus action-dependent field and gain variants;
 * intervention-magnitude bins, the action-shift decomposition, and its empirical bound check;
-* constant/no-residual, MLP/global, MLP/support, local kNN conformal, covariate-shift weighted conformal, and conformalised-ensemble residual bounds;
+* constant/no-residual, MLP/global, MLP/support, local kNN conformal, covariate-shift weighted conformal, KMM-based weighted conformal, and conformalised-ensemble residual bounds;
 * a calibration-size × target-miscoverage sensitivity grid; and
 * a matched-label-budget oracle ablation, replacing half of executed training labels with clone-labelled rejected actions to test whether action support rather than model capacity repairs rejected coverage; and
 * a counterfactual-blind negative control: executed coverage is reported beside the actual rejected-action coverage, demonstrating that rejected coverage is unidentifiable without the simulator clone.
 
-The local method uses a fixed pre-specified neighbourhood and is an empirical comparator, not a conditional-coverage guarantee. The weighted method estimates an executed-to-rejected covariate ratio using only fit-split covariates; it retains the weighted-conformal infinity mass and must report its infinite-width rate. It is interpretable only under overlap and correct density-ratio estimation.
+The local method uses a fixed pre-specified neighbourhood and is an empirical comparator, not a conditional-coverage guarantee. The fitted-ratio weighted method estimates an executed-to-rejected covariate ratio using only fit-split covariates. The KMM comparator instead solves the bounded kernel-mean-matching quadratic program on covariates and extends its source weights by a Gaussian-kernel smoother. Both retain the weighted-conformal infinity mass and must report its infinite-width rate. Both are interpretable only under overlap; neither supplies a rejected-action coverage guarantee.
+
+## Post-run audit
+
+Before writing claims, run the read-only audit from the project root:
+
+```bash
+python -m scripts.omnisafe_analyze --dir results/neurips_20261025_corrected_omnisafe
+python -m scripts.validate_frozen_runs --tag neurips_20261025_corrected
+```
+
+The audit verifies manifests, recorded hardware/package metadata, ten distinct seeds per analysis cell, declared step budgets, and long-horizon checkpoints.  Adding KMM changes analysis code, so any result claiming a KMM comparison must be generated under a new frozen snapshot rather than appended to the existing manifest.
 
 The 300k-step persistence study reports per-seed final return, return AUC, steps to threshold, training cost, collision episodes, final collision rate, intervention rate, and solver failures. Its `*_safety_return_frontier.csv` reports bootstrap intervals for return and each safety axis. Shared seeds are compared with paired effects, paired tests, and Holm correction; final return alone is not a headline outcome.
 

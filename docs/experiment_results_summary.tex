@@ -1,0 +1,203 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.65in]{geometry}
+\usepackage{booktabs,tabularx,array,graphicx,amsmath,enumitem,xcolor}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\newcommand{\pmv}{\,$\pm$\,}
+\newcommand{\smallhead}[1]{\vspace{3pt}\textbf{#1}\par}
+\title{Safe-RL SIFT Project: Experiment Results Summary}
+\author{Frozen results available 12 November 2026}
+\date{}
+\begin{document}
+\maketitle
+\vspace{-1.4em}
+
+\textbf{Purpose.} This is a compact results record, not a paper. It reports completed experiments, with a short interpretation and their limitations. Unless stated otherwise, point-robot results use 10 independent seeds and report mean $\pm$ standard deviation. ``Cost'' and ``collision'' should not be compared across different environments because their definitions differ.
+
+\smallhead{Status and scope}
+The frozen-run audit passed: all E1 and Safety-Gymnasium calibration cells have 10 seeds; long-horizon nominal, gain, and field each have 50 final checkpoints; and all 15 OmniSafe environment--algorithm cells have 10 complete logs at their declared budgets. The KMM comparison is complete on the custom environment and all three Safety-Gymnasium tasks. A further frozen-policy, closed-loop CarGoal1 frontier is complete (10 seeds, four nominal coverages, 50 episodes and $5\times10^4$ simulator steps per cell). It evaluates uncertainty bounds on one fixed SAC policy, not a new training comparison.
+
+\section*{1. Main point-robot study: the six requested approaches}
+All methods train SAC for $6\times10^4$ environment steps. ``SIFT without support'' removes the support-aware term. ARCS is reactive certificate monitoring, not a prospective protection guarantee.
+
+\begin{center}\small
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{3}{c}{Nominal dynamics} & \multicolumn{3}{c}{Gain mismatch}\\
+Method & Return & Success & Collision & Return & Success & Collision\\
+\midrule
+SAC, no filter & 23.3\pmv0.19 & .995\pmv.016 & .275\pmv.063 & 23.4\pmv0.20 & .995\pmv.016 & .335\pmv.053\\
+SAC + Fixed filter & 18.5\pmv2.2 & .620\pmv.180 & 0 & 22.6\pmv.82 & .935\pmv.058 & 0\\
+SAC + Contraction & 21.4\pmv1.1 & .865\pmv.082 & 0 & 22.8\pmv1.6 & .950\pmv.120 & 0\\
+SAC + ARCS & 22.0\pmv1.0 & .900\pmv.078 & 0 & 5.89\pmv4.4 & .075\pmv.063 & 0\\
+SAC + SIFT, no support & 21.3\pmv1.6 & .865\pmv.130 & 0 & 22.0\pmv1.3 & .910\pmv.084 & 0\\
+SAC + full SIFT & 21.5\pmv1.1 & .850\pmv.094 & 0 & 21.9\pmv.60 & .890\pmv.039 & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}\small
+\begin{tabular}{lrrrr}
+\toprule
+Method & \multicolumn{2}{c}{Nominal intervention} & \multicolumn{2}{c}{Gain intervention}\\
+& Fraction & Size & Fraction & Size\\
+\midrule
+Fixed filter & .383\pmv.025 & .417\pmv.024 & .370\pmv.013 & .414\pmv.011\\
+Contraction & .301\pmv.010 & .367\pmv.015 & .304\pmv.011 & .365\pmv.012\\
+ARCS & .303\pmv.010 & .368\pmv.013 & .790\pmv.073 & .792\pmv.110\\
+SIFT, no support & .268\pmv.007 & .339\pmv.007 & .380\pmv.010 & .452\pmv.009\\
+Full SIFT & .273\pmv.010 & .343\pmv.012 & .396\pmv.010 & .476\pmv.010\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Interpretation.} Unfiltered SAC attains high return but has 27.5--33.5\% evaluation collisions. Every listed filter eliminates evaluation collisions in these two conditions. Contraction reaches safety with fewer, smaller interventions than the fixed margin. Full SIFT is safe here but does not improve the closed-loop return or success over SIFT without support. ARCS is dramatically over-conservative under gain mismatch (79\% intervention, 7.5\% success); it should be described as a monitoring ablation, not a main protection method.
+
+\section*{2. Long-horizon point-robot study}
+These frozen runs use $3\times10^5$ steps, 10 seeds, and five later variants. The table gives final evaluation return / success / collision rate.
+
+\begin{center}\scriptsize
+\begin{tabular}{lrrr|rrr|rrr}
+\toprule
+& \multicolumn{3}{c|}{Nominal} & \multicolumn{3}{c|}{Gain mismatch} & \multicolumn{3}{c}{State--action field mismatch}\\
+Method & Ret. & Succ. & Coll. & Ret. & Succ. & Coll. & Ret. & Succ. & Coll.\\
+\midrule
+Fixed filter & 22.5\pmv.86 & .955\pmv.044 & 0 & 23.0\pmv.70 & .975\pmv.035 & 0 & 22.1\pmv.93 & .940\pmv.046 & .070\pmv.035\\
+Contraction & 22.8\pmv.65 & .970\pmv.035 & 0 & 22.4\pmv.84 & .945\pmv.044 & 0 & 22.6\pmv1.00 & .960\pmv.052 & .030\pmv.042\\
+SIFT, no support & 22.6\pmv.77 & .960\pmv.039 & 0 & 22.8\pmv.51 & .970\pmv.026 & 0 & 22.9\pmv.94 & .975\pmv.049 & .005\pmv.016\\
+Full SIFT & 22.9\pmv.49 & .975\pmv.026 & 0 & 22.2\pmv.69 & .915\pmv.041 & 0 & 22.3\pmv1.10 & .950\pmv.053 & .005\pmv.016\\
+ARCS--SIFT & 22.5\pmv.56 & .955\pmv.028 & 0 & 23.0\pmv.53 & .970\pmv.035 & 0 & 22.7\pmv.44 & .965\pmv.024 & .025\pmv.035\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Interpretation.} In the field-mismatch condition, full SIFT reduces collision from 7.0\% (fixed) and 3.0\% (contraction) to 0.5\%, but SIFT without support has the same collision rate and slightly higher return. Therefore the long-horizon data supports robust filtering under field error; it does not by itself establish that the support term is necessary.
+
+\begin{center}
+\includegraphics[width=.72\linewidth]{../results/neurips_20261025_corrected_long_horizon_field/neurips_20261025_corrected_long_horizon_field_curves.png}
+\end{center}
+
+\section*{3. Shield-induced calibration: controlled point robot}
+The calibration experiments use exact simulator clones at interventions: the rejected proposed action is stepped in a copy of the same simulator and never used for training. The key quantity is the \emph{gap}: executed-action coverage minus rejected-action coverage. A positive gap means under-coverage on rejected actions.
+
+For the MLP global calibrator, the frozen 10-seed E1 result shows average gaps of $+0.022$ (nominal), $+0.315$ (gain mismatch), and $+0.128$ (field mismatch). The gain condition has the clearest selective-feedback failure: its gap increases with shield strength. This is evidence for the mechanism in the custom environment, not by itself evidence of generalization.
+
+\begin{center}
+\includegraphics[width=.74\linewidth]{../results/neurips_20261025_corrected_e1/e1_gap.png}
+\end{center}
+
+\smallhead{New KMM comparator and calibration--width frontier}
+The completed reanalysis uses 150 immutable raw trajectories and includes global, local-kNN, fitted density-ratio weighting, a genuine KMM conformal weighting comparator, and support-aware bounds. At gain mismatch and shield scale 1 with 90\% nominal coverage:
+
+\begin{center}\small
+\begin{tabular}{lrr}
+\toprule
+MLP bound & Rejected coverage & Mean interval width\\
+\midrule
+Global & .560 & .0343\\
+KMM conformal weighting & .569 & .0346\\
+Local kNN & .577 & .0355\\
+Density-ratio weighting & .343 & .0262\\
+Support-aware SIFT & \textbf{.754} & .0429\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Interpretation.} In this one controlled condition, the support-aware bound improves rejected coverage over global, KMM, local, and density-ratio weighting, with a wider interval. The frontier holds the already-recorded trajectories fixed, so its intervention and clone-collision numbers are identical across bounds. It is \textbf{not} a closed-loop return--safety frontier and must not be described as one.
+
+\section*{4. Safety-Gymnasium: natural model error and predictive filtering}
+The calibration study uses 10 seeds, disjoint fit/tuning/calibration executed episodes, and MuJoCo state/RNG snapshots for rejected-action clones. At shield scale 1:
+
+\begin{center}\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Task & Constant & Global & KMM & Ensemble & Support-aware & Comment\\
+\midrule
+CarGoal1 & .469 & .295 & .287 & .206 & \textbf{.003} & strong gap; support closes it\\
+PointGoal1 & .009 & -.030 & -.030 & -.070 & -.048 & no positive gap to repair\\
+PointGoal2 & -.028 & .023 & .026 & -.018 & -.016 & small, non-significant MLP gap\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+On CarGoal1, the constant-bound gap has a 95\% CI of [.428,.515] and Holm-adjusted $p<10^{-6}$. The genuine KMM comparator leaves a .287 mean gap, nearly the .295 global gap; it does not repair the failure. The support-aware MLP raises rejected coverage from .682 for the ensemble to .888 at scale 1. PointGoal1 is an important negative result: it does not reproduce the failure mechanism. PointGoal2 also does not reproduce a statistically significant MLP-global gap at scale 1 (.023, 95\% CI [--.006,.051], Holm $p=1.00$). Support increases PointGoal2 rejected coverage over the ensemble by .044 [.014,.069], Holm $p=.034$, but this is a conservative increase rather than a repair of a demonstrated failure. Therefore the current external evidence demonstrates a repair on CarGoal1 only, not on two external tasks.
+
+\smallhead{Closed-loop CarGoal1 calibration--safety frontier (new)}
+This prespecified evaluation fixes one unfiltered SAC policy and varies the calibration bound in the predictive safety filter. Seven independent calibrators---constant/no residual, global MLP, local kNN, density-ratio weighting, KMM conformal weighting, ensemble, and support-aware SIFT---are evaluated at 80, 85, 90, and 95\% nominal coverage. ``SIFT without support'' is an exact global-MLP ablation in this implementation, so it is reported in the raw data but is not a separate independent comparison. Every independent cell has 10 reset-seed replicates, 50 episodes / $5\times10^4$ simulator steps per replicate, and exact MuJoCo clones only for evaluation of rejected actions.
+
+At the prespecified 90\% nominal setting:
+\begin{center}\scriptsize
+\begin{tabular}{lrrrrr}
+\toprule
+Bound & Return & Cost / ep. & Intervene & Rej. coverage & Width\\
+\midrule
+Constant/no residual & 11.27 & 3.16 & .634 & .393 & .0208\\
+Global MLP & 11.72 & 4.49 & .618 & .564 & .0173\\
+Local kNN & 12.62 & 20.69 & .589 & .424 & .0165\\
+Density-ratio & 11.43 & 4.75 & .628 & .572 & .0175\\
+KMM conformal & 11.62 & 4.38 & .623 & .569 & .0176\\
+Ensemble & 11.59 & 6.38 & .622 & .672 & .0189\\
+Support-aware SIFT & 11.52 & 5.94 & .629 & \textbf{.873} & .0303\\
+\bottomrule
+\end{tabular}
+\end{center}
+Values are seed means. Relative to the global MLP, SIFT increases rejected-action coverage by $+.309$ [$.209$,$.403$], Holm $p=.0107$. Its return difference is $-.200$ [$-.745$,$.290$] and intervention difference is $+.011$ [$-.005$,$.030$], both Holm $p=1.00$. The apparent reduction in cost-episode rate ($-.106$ [$-.208$,$-.004$]) does \emph{not} survive Holm correction ($p=1.00$), and total mean cost is numerically higher. Thus this closed-loop test confirms a calibration improvement at comparable return/intervention, but it does \textbf{not} establish a corrected-significant closed-loop safety improvement. SIFT obtains its coverage with wider intervals and additional evaluation time (9.8 minutes per replicate versus 5.5 for global MLP; KMM is about 40.8 minutes).
+
+The earlier predictive-filter study has 3 seeds per task, so it is exploratory. Its evaluation outcomes are shown below. ``PSF-CL'' is the closed-loop backup margin and ``fixed'' is its open-loop counterpart.
+
+\begin{center}\small
+\begin{tabular}{llrrr}
+\toprule
+Task & Method & Return & Eval. cost & Intervention fraction\\
+\midrule
+CarGoal1 & SAC & 31.66 & 58.47 & 0\\
+& Fixed PSF & 2.87 & 0 & .629\\
+& PSF-CL & \textbf{7.41} & 0 & .462\\
+PointGoal1 & SAC & 26.15 & 46.23 & 0\\
+& Fixed PSF & 4.64 & 0 & .545\\
+& PSF-CL & \textbf{6.31} & 0 & .467\\
+PointGoal2 & SAC & 25.72 & 155.30 & 0\\
+& Fixed PSF & 2.88 & 0 & .598\\
+& PSF-CL & \textbf{4.71} & .43 & .560\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Interpretation.} Closed-loop predictive margins reduce conservatism relative to fixed open-loop margins, but remain far below unfiltered SAC in return. PointGoal2 retains nonzero evaluation cost, so the filter is not universally safe.
+
+\section*{5. Conventional constrained-RL baselines (OmniSafe)}
+Each cell has 10 seeds. These are \textbf{unequal-budget} comparisons: SACLag uses 60k custom / 200k external steps; PPOLag and CPO use 300k / 500k. They are useful baseline context, not matched-compute rankings. Values are final-window episodic return and cost.
+
+\begin{center}\scriptsize
+\begin{tabular}{llrrr}
+\toprule
+Environment & Algorithm & Steps & Return & Cost\\
+\midrule
+SafeNav gain & CPO & 300k & 22.96\pmv.09 & .88\pmv.05\\
+& PPOLag & 300k & 22.85\pmv.17 & .89\pmv.05\\
+& SACLag & 60k & 8.65\pmv1.70 & 20.31\pmv2.91\\
+SafeNav nominal & CPO & 300k & 22.06\pmv1.42 & 2.17\pmv1.44\\
+& PPOLag & 300k & 5.49\pmv7.48 & 8.40\pmv2.96\\
+& SACLag & 60k & 8.51\pmv.99 & 20.14\pmv4.97\\
+CarGoal1 & CPO / PPOLag / SACLag & 500k / 500k / 200k & 6.58 / 13.67 / 28.38 & 32.53 / 62.69 / 73.71\\
+PointGoal1 & CPO / PPOLag / SACLag & 500k / 500k / 200k & 4.03 / 11.35 / 25.07 & 36.30 / 54.96 / 54.02\\
+PointGoal2 & CPO / PPOLag / SACLag & 500k / 500k / 200k & .08 / 4.47 / .70 & 40.53 / 110.37 / 63.98\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Interpretation.} On custom SafeNav, CPO is the strongest of these conventional baselines. On the external tasks, CPO has the smallest cost among the three, but every mean cost is still nonzero. No conventional baseline is simultaneously high-return and low-cost on every task.
+
+\section*{6. Supporting diagnostics and honest limitations}
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{Contraction filtering.} In the nominal main study, both fixed and contraction filters have zero collisions. Contraction reduces intervention fraction from .383 to .301 and improves final success from .620 to .865.
+\item \textbf{Recoverability stress tests.} In narrow passages, fixed margins can make the problem nearly infeasible (trained-SAC passage success .004); adaptive/contraction-style filters reach .580 with zero collisions. This is mechanism evidence, not a general benchmark result.
+\item \textbf{Historical SIFT deployment claims.} Earlier three-way calibration handling was corrected before the frozen analysis. Legacy deployed-SIFT collision/coverage tables remain exploratory until regenerated under the corrected protocol and full comparator suite.
+\item \textbf{Incomplete decision gate.} The CarGoal1 frozen-policy frontier confirms the rejected-coverage repair at comparable return and intervention, but it does not yield a Holm-significant safety-cost gain. The external repair is still not reproduced on either PointGoal task. Consequently, the evidence does not yet support a two-task external replication or a universal safety--utility claim.
+\end{itemize}
+
+\vfill
+\footnotesize\textit{Source outputs: } frozen corrected experiment directories, the 8--12 November KMM analyses, the 12 November closed-loop CarGoal1 frontier, and the frozen-run validation audit under \texttt{results/}. This report deliberately keeps status distinctions visible so it can be shared with collaborators without converting incomplete work into a result claim.
+\end{document}

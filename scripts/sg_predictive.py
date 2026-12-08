@@ -39,7 +39,7 @@ import torch
 from safenav.sac import SAC, ReplayBuffer
 
 M, N, A_MAX, V_STOP, ALPHA = 5, 8, 1.0, 0.05, 0.1
-TASKS = ["SafetyPointGoal1-v0", "SafetyPointGoal2-v0", "SafetyCarGoal1-v0"]
+TASKS = ["SafetyPointGoal1-v0", "SafetyPointGoal2-v0", "SafetyCarGoal1-v0", "SafetyRacecarGoal2-v0"]
 METHODS = ["sac", "psf_fixed", "psf", "psf_cl"]
 GRID = np.array([[x, y] for x in np.linspace(-1, 1, 7) for y in np.linspace(-1, 1, 7)])
 

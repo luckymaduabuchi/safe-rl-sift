@@ -35,6 +35,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
+from scipy.optimize import minimize
 
 from safenav.env import EnvConfig, PointNavEnv
 from safenav.evaluate import load_run
@@ -216,6 +217,64 @@ def fit_density_ratio(source, target, seed):
     return ratio
 
 
+def fit_kmm_ratio(source, target, seed, max_points=256, bound=10.0, mean_tolerance=0.10):
+    """Kernel-mean-matching density-ratio comparator.
+
+    KMM estimates non-negative source weights by solving its constrained kernel
+    mean-matching quadratic program, using covariates only.  The program is
+    solved on a pre-specified, deterministic-size subsample to keep the
+    experiment tractable; a Gaussian-kernel smoother extends its weights to
+    held-out calibration and query covariates.  This is consequently a real
+    KMM-based weighted-conformal comparator, rather than the logistic
+    density-ratio baseline used by ``weighted_shift``.  As with any KMM method,
+    it requires support overlap and is empirical here, not a rejected-action
+    coverage guarantee.
+    """
+    source, target = np.asarray(source, float), np.asarray(target, float)
+    if len(source) < 8 or len(target) < 8:
+        return lambda x: np.ones(len(x), dtype=float)
+    rng = np.random.default_rng(seed + 91_771)
+    xs = source[rng.choice(len(source), min(max_points, len(source)), replace=False)]
+    xt = target[rng.choice(len(target), min(max_points, len(target)), replace=False)]
+    # Median-distance bandwidth is fixed using covariates before any residual
+    # scores are read.  A positive fallback handles degenerate smoke tests.
+    probe = np.vstack([xs, xt])
+    pairs = probe[rng.integers(len(probe), size=(min(4096, len(probe) ** 2), 2))]
+    dist = np.linalg.norm(pairs[:, 0] - pairs[:, 1], axis=1)
+    bandwidth = max(float(np.median(dist[dist > 0])) if np.any(dist > 0) else 0.0, 1e-3)
+
+    def kernel(a, b):
+        aa = (a * a).sum(1)[:, None]
+        bb = (b * b).sum(1)[None, :]
+        return np.exp(-np.maximum(aa + bb - 2 * a @ b.T, 0.0) / (2 * bandwidth ** 2))
+
+    K = kernel(xs, xs) + 1e-7 * np.eye(len(xs))
+    kappa = len(xs) / len(xt) * kernel(xs, xt).sum(1)
+    objective = lambda w: 0.5 * w @ K @ w - kappa @ w
+    gradient = lambda w: K @ w - kappa
+    constraints = [
+        {"type": "ineq", "fun": lambda w: (1 + mean_tolerance) - w.mean(),
+         "jac": lambda w: -np.ones_like(w) / len(w)},
+        {"type": "ineq", "fun": lambda w: w.mean() - (1 - mean_tolerance),
+         "jac": lambda w: np.ones_like(w) / len(w)},
+    ]
+    sol = minimize(objective, np.ones(len(xs)), jac=gradient, bounds=[(0.0, bound)] * len(xs),
+                   constraints=constraints, method="SLSQP", options={"maxiter": 300, "ftol": 1e-8})
+    weights = sol.x if sol.success and np.all(np.isfinite(sol.x)) else np.ones(len(xs))
+
+    def ratio(query):
+        q = np.asarray(query, float)
+        a = kernel(q, xs)
+        # Nadaraya--Watson extension of KMM's source weights.  Normalising on
+        # the observed source data preserves mean weight one for the weighted
+        # conformal calculation while retaining KMM's bounded-overlap design.
+        raw = (a @ weights) / np.maximum(a.sum(1), 1e-12)
+        src = kernel(source, xs)
+        norm = ((src @ weights) / np.maximum(src.sum(1), 1e-12)).mean()
+        return np.clip(raw / max(norm, 1e-12), 0.0, bound)
+    return ratio
+
+
 def weighted_conformal_widths(scores_cal, weights_cal, weights_query, alpha=ALPHA):
     """Weighted split-conformal quantiles with the required point mass at infinity.
 
@@ -234,14 +293,14 @@ def weighted_conformal_widths(scores_cal, weights_cal, weights_query, alpha=ALPH
     return out
 
 
-def choose_beta(score_cal, d_cal, edges, rng):
+def choose_beta(score_cal, d_cal, edges, rng, alpha=ALPHA):
     """Cross-fitted on executed calibration data only: maximise the worst support-bin coverage
     (ties -> smaller mean margin)."""
     idx = rng.permutation(len(score_cal))
     A, B = idx[: len(idx) // 2], idx[len(idx) // 2:]
     best = None
     for beta in BETAS:
-        q = conformal_q(score_cal[A] / (1 + beta * d_cal[A]))
+        q = conformal_q(score_cal[A] / (1 + beta * d_cal[A]), alpha)
         cov_b = score_cal[B] <= q * (1 + beta * d_cal[B])
         bins = np.digitize(d_cal[B], edges)
         eligible = [cov_b[bins == b].mean() for b in np.unique(bins) if (bins == b).sum() >= 20]
@@ -255,7 +314,7 @@ def choose_beta(score_cal, d_cal, edges, rng):
     return best[1]
 
 
-def analyse(train, test, seed):
+def analyse(train, test, seed, alpha=ALPHA):
     """Fit on executed data of `train`; evaluate on executed and rejected data of `test`."""
     rng = np.random.default_rng(seed)
     # base predictor = the filter's own model (nominal + causal drift observer); the residual
@@ -283,11 +342,13 @@ def analyse(train, test, seed):
         s_tune = np.linalg.norm(train["e_exec"][tune] - pred(z(x_all[tune])), axis=1)
         d_tune = knn_dist(z(x_all[tr]), z(x_all[tune]))
         edges = np.quantile(d_tune, [0.5, 0.9, 0.99])  # fixed before final calibration/test
-        beta = choose_beta(s_tune, d_tune, edges, rng)
+        beta = choose_beta(s_tune, d_tune, edges, rng, alpha=alpha)
         s_cal = np.linalg.norm(train["e_exec"][cal] - pred(z(x_all[cal])), axis=1)
         d_cal = knn_dist(z(x_all[tr]), z(x_all[cal]))
         ratio = fit_density_ratio(z(x_all[tr]), z(x_prop_fit), seed)
+        kmm_ratio = fit_kmm_ratio(z(x_all[cal]), z(x_prop_fit), seed)
         w_cal = ratio(z(x_all[cal]))
+        w_cal_kmm = kmm_ratio(z(x_all[cal]))
         sets = {"executed": (local_features(test["obs"], test["a_exec"]), test["e_exec"], np.ones(len(test["obs"]), bool)),
                 "rejected": (local_features(test["obs"], test["a_rl"]), test["e_cf"], test["intervened"])}
         for set_name, (x, e, mask) in sets.items():
@@ -297,16 +358,18 @@ def analyse(train, test, seed):
             zx = z(x)
             d = knn_dist(z(x_all[tr]), zx)
             err = np.linalg.norm(e - pred(zx), axis=1)
-            q_global = conformal_q(s_cal)
-            q_support = conformal_q(s_cal / (1 + beta * d_cal))
+            q_global = conformal_q(s_cal, alpha)
+            q_support = conformal_q(s_cal / (1 + beta * d_cal), alpha)
             # The target weighting comparison is evaluated on rejected actions.  For executed
             # actions it reduces to the ordinary bound, avoiding an artificial target mismatch.
             widths = {
                 "global": q_global * np.ones(len(err)),
                 "support": q_support * (1 + beta * d),
-                "local_knn": local_conformal_widths(z(x_all[cal]), s_cal, zx),
-                "weighted_shift": (weighted_conformal_widths(s_cal, w_cal, ratio(zx))
+                "local_knn": local_conformal_widths(z(x_all[cal]), s_cal, zx, alpha=alpha),
+                "weighted_shift": (weighted_conformal_widths(s_cal, w_cal, ratio(zx), alpha)
                                    if set_name == "rejected" else q_global * np.ones(len(err))),
+                "kmm_cp": (weighted_conformal_widths(s_cal, w_cal_kmm, kmm_ratio(zx), alpha)
+                           if set_name == "rejected" else q_global * np.ones(len(err))),
             }
             for bound, width in widths.items():
                 covered = err <= width
