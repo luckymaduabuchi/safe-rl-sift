@@ -84,6 +84,8 @@ The calibration experiments use exact simulator clones at interventions: the rej
 
 For the MLP global calibrator, the frozen 10-seed E1 result shows average gaps of $+0.022$ (nominal), $+0.315$ (gain mismatch), and $+0.128$ (field mismatch). The gain condition has the clearest selective-feedback failure: its gap increases with shield strength. This is evidence for the mechanism in the custom environment, not by itself evidence of generalization.
 
+The released theorem audit verifies only an empirical proxy for the action-shift bound in Theorem~1(a): it estimates a score sensitivity and density from finite data, and the bound is loose. For Theorem~1(b), choosing the distance constant post hoc makes the support relation hold by construction; the selected support coefficient meets the resulting threshold in only 48% of cells and the empirical remainder is one in every cell. Thus the bound is vacuous on these data. The support condition is a conditional theoretical result, not an empirically established explanation of the SIFT effect.
+
 \begin{center}
 \includegraphics[width=.74\linewidth]{../results/neurips_20261025_corrected_e1/e1_gap.png}
 \end{center}
@@ -108,7 +110,7 @@ Support-aware SIFT & \textbf{.754} & .0429\\
 \textbf{Interpretation.} In this one controlled condition, the support-aware bound improves rejected coverage over global, KMM, local, and density-ratio weighting, with a wider interval. The frontier holds the already-recorded trajectories fixed, so its intervention and clone-collision numbers are identical across bounds. It is \textbf{not} a closed-loop return--safety frontier and must not be described as one.
 
 \section*{4. Safety-Gymnasium: natural model error and predictive filtering}
-The calibration study uses 10 seeds, disjoint fit/tuning/calibration executed episodes, and MuJoCo state/RNG snapshots for rejected-action clones. At shield scale 1:
+The calibration study uses 10 seeds, disjoint fit/tuning/calibration executed episodes, and MuJoCo state/RNG snapshots for rejected-action clones. A provenance audit verifies that all compared bounds are scored on the same immutable rejected-action labels for all 60 task--shield--seed trajectories. At shield scale 1:
 
 \begin{center}\small
 \begin{tabular}{lrrrrrr}
@@ -122,7 +124,7 @@ PointGoal2 & -.028 & .023 & .026 & -.018 & -.016 & small, non-significant MLP ga
 \end{tabular}
 \end{center}
 
-On CarGoal1, the constant-bound gap has a 95\% CI of [.428,.515] and Holm-adjusted $p<10^{-6}$. The genuine KMM comparator leaves a .287 mean gap, nearly the .295 global gap; it does not repair the failure. The support-aware MLP raises rejected coverage from .682 for the ensemble to .888 at scale 1. PointGoal1 is an important negative result: it does not reproduce the failure mechanism. PointGoal2 also does not reproduce a statistically significant MLP-global gap at scale 1 (.023, 95\% CI [--.006,.051], Holm $p=1.00$). Support increases PointGoal2 rejected coverage over the ensemble by .044 [.014,.069], Holm $p=.034$, but this is a conservative increase rather than a repair of a demonstrated failure. Therefore the current external evidence demonstrates a repair on CarGoal1 only, not on two external tasks.
+On CarGoal1, the constant-bound gap has a 95\% CI of [.428,.515] and Holm-adjusted $p<10^{-6}$. The genuine KMM comparator leaves a .287 mean gap, nearly the .295 global gap; it does not repair the failure. The support-aware MLP raises rejected coverage from .682 for the ensemble to .888 at scale 1. PointGoal1 is an important negative result: it does not reproduce the failure mechanism. PointGoal2 also does not reproduce a statistically significant MLP-global gap at scale 1 (.023, 95\% CI [--.006,.051], Holm $p=1.00$). Support increases PointGoal2 rejected coverage over the ensemble by .044 [.014,.069], Holm $p=.034$, but this is a conservative increase rather than a repair of a demonstrated failure. The completed pre-specified RacecarGoal2 frontier is another negative case: at 90\% nominal coverage, global MLP has executed/rejected coverage .866/.848 and SIFT .900/.854, with statistically indistinguishable rejected coverage and cost. Therefore the current external evidence demonstrates a repair on CarGoal1 only, not on two external tasks.
 
 \smallhead{Closed-loop CarGoal1 calibration--safety frontier (new)}
 This prespecified evaluation fixes one unfiltered SAC policy and varies the calibration bound in the predictive safety filter. Seven independent calibrators---constant/no residual, global MLP, local kNN, density-ratio weighting, KMM conformal weighting, ensemble, and support-aware SIFT---are evaluated at 80, 85, 90, and 95\% nominal coverage. ``SIFT without support'' is an exact global-MLP ablation in this implementation, so it is reported in the raw data but is not a separate independent comparison. Every independent cell has 10 reset-seed replicates, 50 episodes / $5\times10^4$ simulator steps per replicate, and exact MuJoCo clones only for evaluation of rejected actions.
@@ -143,7 +145,7 @@ Support-aware SIFT & 11.52 & 5.94 & .629 & \textbf{.873} & .0303\\
 \bottomrule
 \end{tabular}
 \end{center}
-Values are seed means. Relative to the global MLP, SIFT increases rejected-action coverage by $+.309$ [$.209$,$.403$], Holm $p=.0107$. Its return difference is $-.200$ [$-.745$,$.290$] and intervention difference is $+.011$ [$-.005$,$.030$], both Holm $p=1.00$. The apparent reduction in cost-episode rate ($-.106$ [$-.208$,$-.004$]) does \emph{not} survive Holm correction ($p=1.00$), and total mean cost is numerically higher. Thus this closed-loop test confirms a calibration improvement at comparable return/intervention, but it does \textbf{not} establish a corrected-significant closed-loop safety improvement. SIFT obtains its coverage with wider intervals and additional evaluation time (9.8 minutes per replicate versus 5.5 for global MLP; KMM is about 40.8 minutes).
+Values are seed means. Relative to the global MLP, SIFT increases rejected-action coverage by $+.309$ [$.209$,$.403$], Holm $p=.0107$. Its return difference is $-.200$ [$-.745$,$.290$] and intervention difference is $+.011$ [$-.005$,$.030$], both Holm $p=1.00$. The apparent reduction in cost-episode rate ($-.106$ [$-.208$,$-.004$]) does \emph{not} survive Holm correction ($p=1.00$), and total mean cost is numerically higher. Thus this closed-loop test confirms a calibration improvement at comparable return/intervention, but it does \textbf{not} establish a corrected-significant closed-loop safety improvement. SIFT obtains its coverage with wider intervals and additional evaluation time (9.8 minutes per replicate versus 5.5 for global MLP; KMM is about 40.8 minutes). Unlike the offline calibration study, each closed-loop method has an endogenous rejected set because its interventions change its trajectory; the result is not a common-candidate causal safety comparison.
 
 The earlier predictive-filter study has 3 seeds per task, so it is exploratory. Its evaluation outcomes are shown below. ``PSF-CL'' is the closed-loop backup margin and ``fixed'' is its open-loop counterpart.
 
@@ -196,6 +198,7 @@ PointGoal2 & CPO / PPOLag / SACLag & 500k / 500k / 200k & .08 / 4.47 / .70 & 40.
 \item \textbf{Recoverability stress tests.} In narrow passages, fixed margins can make the problem nearly infeasible (trained-SAC passage success .004); adaptive/contraction-style filters reach .580 with zero collisions. This is mechanism evidence, not a general benchmark result.
 \item \textbf{Historical SIFT deployment claims.} Earlier three-way calibration handling was corrected before the frozen analysis. Legacy deployed-SIFT collision/coverage tables remain exploratory until regenerated under the corrected protocol and full comparator suite.
 \item \textbf{Incomplete decision gate.} The CarGoal1 frozen-policy frontier confirms the rejected-coverage repair at comparable return and intervention, but it does not yield a Holm-significant safety-cost gain. The external repair is still not reproduced on either PointGoal task. Consequently, the evidence does not yet support a two-task external replication or a universal safety--utility claim.
+\item \textbf{Racecar status.} The fresh support-split repair completed all 280 independent cells (320 released rows including the explicit no-support alias). It is a negative external replication: no statistically significant rejected-coverage or safety-cost advantage for SIFT is observed.
 \end{itemize}
 
 \vfill

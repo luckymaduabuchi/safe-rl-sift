@@ -1,8 +1,8 @@
 """Build a 15-slide, evidence-aware presentation for the SIFT project.
 
 The deck embeds the existing point-robot filter visualization as an MP4.  It is
-deliberately explicit about which experiments are complete and which are still
-running, so it is safe to use in a research meeting before final analysis.
+deliberately explicit about which experiments are complete, incomplete, or
+invalid, so it is safe to use in a research meeting before final analysis.
 """
 from pathlib import Path
 
@@ -83,7 +83,7 @@ def title_slide(prs):
     text(slide, "When safety shields\nhide their own errors", 1.06, 1.18, 10.9, 1.75, 37, WHITE, True)
     text(slide, "Selective-feedback miscalibration and support-aware safe RL", 1.10, 3.18, 10.7, 0.45, 20, RGBColor(207, 223, 245))
     text(slide, "SIFT research presentation • 15-slide meeting deck", 1.10, 5.98, 8.8, 0.32, 14, RGBColor(181, 201, 231))
-    text(slide, "Completed evidence: frozen point-robot + CarGoal1.  Racecar frontier: ongoing.",
+    text(slide, "Completed evidence: frozen point-robot + CarGoal1; Racecar is a completed negative replication.",
          1.10, 6.43, 10.7, 0.28, 12, RGBColor(181, 201, 231))
 
 
@@ -231,7 +231,7 @@ def build():
     text(s, "Why CarGoal1 cost may not move", 7.18, 2.34, 5.00, .30, 21, ORANGE, True, PP_ALIGN.CENTER)
     bullets(s, ["The backup and candidate grid can reject risky proposals before they become observed collisions.",
                 "That conservatism can mask an uncertainty failure in aggregate cost.",
-                "The completed result establishes certificate validity, not universal safety improvement."],
+                "The completed result establishes empirical rejected-action coverage repair, not certificate validity or universal safety improvement."],
             7.20, 2.91, 4.85, 1.70, 15, gap=6)
     text(s, "The practical risk appears when a deployment accepts near-boundary actions, tightens margins, or shifts its proposal/state distribution.",
          .88, 5.62, 11.55, .42, 17, MUTED, False, PP_ALIGN.CENTER)
@@ -294,26 +294,26 @@ def build():
     text(s, "This completed frontier does not establish a Holm-significant safety-cost gain. It supports a calibration repair at comparable return/intervention—not universal safety superiority.",
          1.10, 4.82, 11.1, .42, 15, INK, False, PP_ALIGN.CENTER)
 
-    # 13 — active racecar
-    s = prs.slides.add_slide(prs.slide_layouts[6]); header(s, "Racecar replication: pre-specified validation", "Status as of 8 Dec 2026", 13)
+    # 13 — completed negative Racecar replication
+    s = prs.slides.add_slide(prs.slide_layouts[6]); header(s, "Racecar replication: pre-specified validation", "Completed negative replication", 13)
     text(s, "SafetyRacecarGoal2 was selected before inspecting any SIFT result, using an action-dependent model-error diagnostic.", .62, 1.42, 12.0, .36, 19, NAVY, True)
     add_box(s, .78, 2.16, 5.65, 3.05, LIGHT, line=GRAY, radius=True)
     text(s, "Frozen protocol", 1.12, 2.48, 4.95, .30, 20, BLUE, True, PP_ALIGN.CENTER)
     bullets(s, ["10 calibration seeds", "7 independent uncertainty methods", "4 coverage levels", "50 episodes per cell"], 1.12, 3.05, 4.80, 1.78, 16)
     add_box(s, 6.90, 2.16, 5.60, 3.05, RGBColor(255, 248, 239), line=ORANGE, radius=True)
-    text(s, "Current status", 7.25, 2.48, 4.90, .30, 20, ORANGE, True, PP_ALIGN.CENTER)
-    text(s, "Validation is executing with durable checkpoints.\nNo Racecar outcome is claimed in this deck.", 7.36, 3.15, 4.68, .80, 18, INK, True, PP_ALIGN.CENTER)
-    text(s, "The paper will be updated only after all 10 seeds and corrected statistics are complete.", .92, 5.82, 11.45, .32, 16, MUTED, False, PP_ALIGN.CENTER)
+    text(s, "Result", 7.25, 2.48, 4.90, .30, 20, ORANGE, True, PP_ALIGN.CENTER)
+    text(s, "All 280 cells completed.\nNo rejected-coverage or safety-cost advantage for SIFT.", 7.36, 3.15, 4.68, .80, 18, INK, True, PP_ALIGN.CENTER)
+    text(s, "At 90%: global .848 and SIFT .854 rejected coverage; this is a negative replication, not a failure to report.", .92, 5.82, 11.45, .32, 16, MUTED, False, PP_ALIGN.CENTER)
 
     # 14 — claims
     s = prs.slides.add_slide(prs.slide_layouts[6]); header(s, "What the evidence supports—and does not support", "Scientific position", 14)
     add_box(s, .65, 1.55, 5.92, 4.82, RGBColor(238, 250, 248), line=TEAL, radius=True)
     text(s, "Supported now", .98, 1.90, 5.22, .32, 22, TEAL, True, PP_ALIGN.CENTER)
-    bullets(s, ["Shield-induced support loss can miscalibrate rejected actions.", "SIFT repairs that gap in controlled experiments and CarGoal1.", "The repair persists in a fixed-policy closed-loop CarGoal1 frontier."],
+    bullets(s, ["Shield-induced support loss can miscalibrate rejected actions.", "SIFT repairs empirical rejected-action coverage in controlled experiments and CarGoal1.", "That coverage advantage persists in a fixed-policy closed-loop CarGoal1 frontier."],
             1.00, 2.58, 5.10, 2.75, 17)
     add_box(s, 6.77, 1.55, 5.92, 4.82, RGBColor(255, 244, 244), line=RED, radius=True)
     text(s, "Not supported yet", 7.10, 1.90, 5.22, .32, 22, RED, True, PP_ALIGN.CENTER)
-    bullets(s, ["A universal external effect: PointGoal1/2 are negative cases.", "A corrected-significant CarGoal1 safety-cost improvement.", "A two-task external replication: Racecar is not complete."],
+    bullets(s, ["A universal external effect: PointGoal1/2 and Racecar are negative cases.", "A corrected-significant CarGoal1 safety-cost improvement.", "A positive two-task external replication."],
             7.12, 2.58, 5.10, 2.75, 17)
 
     # 15 — close
@@ -323,27 +323,27 @@ def build():
          1.05, 2.22, 11.25, .58, 21, TEAL, True, PP_ALIGN.CENTER)
     add_box(s, 1.05, 3.35, 11.24, 1.55, LIGHT, line=GRAY, radius=True)
     text(s, "Next decision gate", 1.35, 3.70, 10.65, .28, 18, BLUE, True, PP_ALIGN.CENTER)
-    text(s, "Does Racecar reproduce the rejected-action calibration advantage over global, local, weighted, KMM, and ensemble baselines at comparable return and intervention?",
+    text(s, "Why does the gap emerge on CarGoal1 but not on the completed Point or Racecar tasks, and when does coverage repair produce control value?",
          1.45, 4.17, 10.45, .45, 16, INK, False, PP_ALIGN.CENTER)
     text(s, "Thank you", .70, 6.20, 11.9, .42, 25, NAVY, True, PP_ALIGN.CENTER)
     text(s, "Video on Slide 8 is embedded; press Play during presentation mode.", .70, 6.72, 11.9, .25, 13, MUTED, False, PP_ALIGN.CENTER)
 
     notes = [
-        "Open with the single claim: a safety shield can hide the actions on which its uncertainty is least reliable. State that completed evidence is point robot and CarGoal1; Racecar is deliberately not claimed yet.",
+        "Open with the single claim: a safety shield can hide the actions on which its uncertainty is least reliable. State that completed evidence includes point robot, CarGoal1, and a completed negative Racecar replication.",
         "Define the custom CMDP before discussing results. The state is a 19-dimensional normalized observation (the arena scale is one here). Point out that the robot radius is included in the clearance. The objective is the intended zero-cost control objective, not an unconditional guarantee: the certificate still needs feasibility and a valid uncertainty margin. Define c_E, c_R, and Gamma before moving on.",
         "Explain the custom task in plain language. The policy proposes a velocity; the filter predicts whether that action is safe and makes the smallest necessary edit. The uncertainty margin is the changing component across methods.",
         "Walk left to right. The key is that rejected actions do not create model-training transitions. This creates a data-support difference between executed and rejected actions.",
         "SIFT has three ingredients: an executed-data residual model, a support-distance measurement, and a wider bound away from observed state-action pairs. Read the displayed equation: beta equals zero recovers the global MLP/no-support ablation. The aim is not to make every interval wider.",
         "Stress the evaluation discipline. Simulator clones create counterfactual labels only for evaluation. They are never used to train the model, tune beta, or choose a method. Read the full comparator family aloud; local, weighted, KMM, and ensemble tests ask whether SIFT is merely reproducing an existing uncertainty correction.",
-        "This is the downstream-control bridge. Under the stated one-step assumptions, a clearance certificate fails only when its uncertainty bound under-covers the candidate action. Explain why the completed CarGoal1 result can improve certificate validity without moving aggregate cost: its grid and backup are already conservative. Do not claim a safety gain here.",
+        "This is the downstream-control bridge. Under the stated one-step assumptions, an under-covered candidate can receive a false clearance certificate. Explain why the completed CarGoal1 result improves empirical rejected-action coverage without moving aggregate cost: its grid and backup are already conservative. Do not claim conditional certificate validity or a safety gain here.",
         "Play the embedded eight-second video. Grey arrow is proposed, black arrow is executed. This is an illustrative rollout, not an average or a statistical claim.",
         "This is supporting evidence. Contraction reduces unnecessary conservatism under its assumptions, but the main paper contribution is the calibration failure and its correction.",
         "Read the gain panel first: action-dependent mismatch produces a large coverage gap. The support-aware line reduces it. Field and nominal are boundary conditions, not hidden failures.",
         "CarGoal1 is the positive external case. PointGoal1 and PointGoal2 are important negative transfer cases; do not claim universal external generalization.",
         "The closed-loop test fixes the policy. At 90% nominal coverage, SIFT improves rejected coverage with comparable return and intervention. It does not prove a corrected-significant safety-cost advantage.",
-        "Racecar was selected before inspecting SIFT outcomes. The release is still executing, so no Racecar number belongs in this deck. Use the log for a current progress update before presenting.",
+        "Racecar was selected before inspecting SIFT outcomes. The support-split repaired release completed all 280 cells and is a negative replication: global and SIFT rejected coverage are statistically indistinguishable. This negative result sharpens the scope of the claim.",
         "Use this slide to prevent overclaiming. The point of the negative cases and limitation is to define the real scope of the contribution.",
-        "Close with the decision gate: a second external result must improve calibration against the comparator family at comparable intervention and return. Invite questions about assumptions and evaluation design.",
+        "Close with the decision gate: explain why the CarGoal1 mechanism differs from the negative external cases, and identify a deployment where better rejected-action coverage changes a control decision. Invite questions about assumptions and evaluation design.",
     ]
     assert len(notes) == len(prs.slides) == 15
     for slide, note in zip(prs.slides, notes):

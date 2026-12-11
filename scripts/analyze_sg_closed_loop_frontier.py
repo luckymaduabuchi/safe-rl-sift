@@ -99,7 +99,40 @@ def main():
     ax.legend(fontsize=7, ncol=2)
     fig.tight_layout()
     fig.savefig(os.path.join(args.dir, "safety_return_frontier.png"), dpi=160)
-    print(f"wrote summary.csv, paired_comparisons.csv, and safety_return_frontier.png to {args.dir}")
+
+    # Coverage cannot be interpreted without the margin paid for it.  This plot deliberately
+    # contains no safety-causality claim: each closed-loop method may encounter a different
+    # intervention set.  It makes the width/coverage trade-off visible instead of allowing a
+    # method to win merely by widening its interval.
+    fig, ax = plt.subplots(figsize=(7, 5))
+    for (method, alpha), g in d.groupby(["method", "alpha"], sort=True):
+        if method == "sift_nosupport":
+            continue
+        ax.scatter(g.mean_interval_width.mean(), g.rejected_coverage.mean(),
+                   label=f"{method}, {1-alpha:.0%}")
+    ax.set_xlabel("Mean proposed-action interval width")
+    ax.set_ylabel("Rejected-action coverage")
+    ax.set_title("Frozen-policy coverage--width frontier")
+    ax.set_ylim(0, 1.02)
+    ax.grid(alpha=.25)
+    ax.legend(fontsize=7, ncol=2)
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.dir, "coverage_width_frontier.png"), dpi=160)
+
+    # The per-method number of counterfactual rejected actions is a necessary disclosure:
+    # it reveals that closed-loop rejected sets are endogenous, rather than common candidates.
+    controls = (d.groupby(["method", "alpha"], as_index=False)
+                  .agg(n_seeds=("seed", "nunique"),
+                       rejected_actions_mean=("rejected_n", "mean"),
+                       rejected_actions_min=("rejected_n", "min"),
+                       rejected_actions_max=("rejected_n", "max"),
+                       mean_width=("mean_interval_width", "mean"),
+                       rejected_coverage=("rejected_coverage", "mean"),
+                       intervention_rate=("intervention_rate", "mean")))
+    controls["nominal_coverage"] = 1 - controls["alpha"]
+    controls.to_csv(os.path.join(args.dir, "coverage_control_table.csv"), index=False)
+    print("wrote summary.csv, paired_comparisons.csv, safety_return_frontier.png, "
+          "coverage_width_frontier.png, and coverage_control_table.csv to " + args.dir)
 
 
 if __name__ == "__main__":
